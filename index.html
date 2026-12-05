@@ -112,10 +112,6 @@
     .gold-glow {
       box-shadow: 0 8px 24px -6px rgba(229, 193, 123, 0.35);
     }
-    .mint-border-glow {
-      border-color: rgba(229, 193, 123, 0.5) !important;
-      box-shadow: 0 0 0 1px rgba(229, 193, 123, 0.2);
-    }
     .terminal-panel {
       background: linear-gradient(180deg, #141A24 0%, #10151E 100%);
       border: 1px solid #222B3B;
@@ -404,7 +400,7 @@
     </div>
   </section>
 
-  <!-- SCREEN 1: GOOGLE AUTH GATE (SPLIT ARCHITECTURAL LOGIN) -->
+  <!-- SCREEN 1: GOOGLE AUTH GATE -->
   <section id="auth-gate" class="hidden min-h-screen flex items-center justify-center p-4 bg-[#0B0E14] bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(229,193,123,0.12),transparent)]">
     <div class="bg-[#131822] border border-[#232B3A] rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-6 shadow-2xl animate-card">
       <div class="flex items-center justify-between gap-3">
@@ -521,7 +517,7 @@
     </div>
   </section>
 
-  <!-- SCREEN 2: MAIN INSTITUTIONAL TERMINAL (NEW ARCHITECTURAL SIDEBAR + BENTO LAYOUT) -->
+  <!-- SCREEN 2: MAIN INSTITUTIONAL TERMINAL -->
   <div id="main-app" class="hidden min-h-screen flex-col pb-24 md:pb-0 bg-[#0B0E14]">
 
     <!-- Top Compact Command Bar -->
@@ -547,9 +543,8 @@
           </div>
         </div>
 
-        <!-- Center Quick Actions: Beginner Guide Toggle & 1-Minute Dictionary -->
+        <!-- Center / Right Quick Actions -->
         <div class="flex items-center gap-2 shrink-0">
-          <!-- Beginner Helper Toggle -->
           <button type="button" id="btn-toggle-panduan" onclick="togglePanduanPemula()" class="inline-flex items-center gap-1.5 bg-[#131822] hover:bg-[#1B2230] border border-[#E5C17B]/45 text-[#E5C17B] text-xs font-bold px-3 py-1.5 rounded-xl transition active:scale-95">
             <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -558,7 +553,6 @@
             <span class="sm:hidden">Panduan</span>
           </button>
 
-          <!-- Kamus 1 Menit -->
           <button type="button" onclick="bukaModalKamus()" class="inline-flex items-center gap-1.5 bg-[#131822] hover:bg-[#1B2230] border border-[#232B3A] text-[#E2E8F0] text-xs font-semibold px-3 py-1.5 rounded-xl transition active:scale-95">
             <span class="hidden sm:inline">Cara Baca?</span>
             <span class="sm:hidden">?</span>
@@ -594,7 +588,7 @@
         </div>
       </div>
 
-      <!-- Mobile Horizontal Quick Strip (Hanya muncul di layar HP/Tablet kecil; Desktop memakai Left Vertical Sidebar) -->
+      <!-- Mobile Horizontal Quick Strip -->
       <div class="md:hidden px-4 flex gap-1.5 border-t border-[#1E2634] overflow-x-auto no-scrollbar">
         <button type="button" onclick="gantiMenu('sinyal')" class="border-b-2 border-transparent text-slate-400 hover:text-white text-xs font-bold px-3 py-2.5 whitespace-nowrap">
           Morning Flow
@@ -620,7 +614,7 @@
     <!-- NEW ARCHITECTURAL WORKSPACE: LEFT VERTICAL COMMAND RAIL + RIGHT CONTENT STAGE -->
     <div class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-5 pb-12 flex-1 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
 
-      <!-- LEFT VERTICAL COMMAND SIDEBAR (Desktop md:col-span-3 lg:col-span-2) -->
+      <!-- LEFT VERTICAL COMMAND SIDEBAR (Desktop) -->
       <aside class="hidden md:flex md:col-span-3 lg:col-span-2 flex-col gap-4 sticky top-20">
         <div class="terminal-panel rounded-2xl p-2.5 space-y-1">
           <div class="px-2.5 pt-1 pb-2 text-[10px] font-mono font-bold uppercase tracking-widest text-slate-500">
@@ -688,7 +682,7 @@
         </div>
       </aside>
 
-      <!-- RIGHT MAIN WORKSPACE STAGE (md:col-span-9 lg:col-span-10) -->
+      <!-- RIGHT MAIN WORKSPACE STAGE -->
       <main class="md:col-span-9 lg:col-span-10 min-w-0 space-y-5">
 
         <!-- Global Macro Ticker Strip -->
@@ -700,7 +694,7 @@
         <!-- VIEW 1: MORNING FLOW -->
         <div id="view-sinyal" class="space-y-5">
 
-          <!-- PLAIN-LANGUAGE BEGINNER EXPLAINER BANNER (Toggled by Panduan Awam) -->
+          <!-- PLAIN-LANGUAGE BEGINNER EXPLAINER BANNER -->
           <div class="panduan-pemula-box terminal-panel rounded-2xl p-4 border-l-4 border-l-[#E5C17B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="space-y-1">
               <div class="flex items-center gap-2">
