@@ -2,695 +2,1707 @@
 <html lang="id" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CF — STARRI Quant Algorithmic Terminal</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  
-  <!-- Firebase Compat SDK v10 -->
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0B0E14" />
+  <title>CypherFlow — STAR GROUP | Institutional Equity Terminal</title>
 
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Plus Jakarta Sans', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
-          },
-          colors: {
-            obsidian: '#060A12',
-            panel: '#0C1322',
-            panelHover: '#111B30',
-            cyanGlow: '#38BDF8',
-          }
-        }
+  <!-- Critical Inline CSS (Royal Obsidian & Champagne Gold Terminal Theme) -->
+  <style>
+    html, body {
+      background-color: #0B0E14;
+      color: #E2E8F0;
+      margin: 0;
+      padding: 0;
+    }
+    .hidden {
+      display: none !important;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
       }
     }
-  </script>
-  <style>
-    body { background-color: #060A12; color: #F1F5F9; }
-    .glass-card {
-      background: linear-gradient(180deg, rgba(15, 23, 42, 0.85) 0%, rgba(10, 16, 30, 0.95) 100%);
-      border: 1px solid rgba(56, 189, 248, 0.14);
-      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
+    .animate-card {
+      animation: fadeSlideUp 0.22s ease-out both;
     }
-    .cyan-ring:focus {
-      outline: none;
-      border-color: #38BDF8;
-      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
-    }
-    /* Custom scrollbar */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #060A12; }
-    ::-webkit-scrollbar-thumb { background: #1E293B; border-radius: 99px; }
-  </style>
-</head>
-<body class="min-h-screen flex flex-col antialiased selection:bg-sky-500/30 selection:text-sky-200">
+    .pct-up { color: #10B981 !important; }
+    .pct-down { color: #F43F5E !important; }
+    .pct-flat { color: #94A3B8 !important; }
 
-  <!-- TOP TELEMETRY RIBBON (Sangat berbeda dari header kartu CY) -->
-  <header class="sticky top-0 z-30 border-b border-slate-800/90 bg-[#060A12]/90 backdrop-blur-md">
-    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      
-      <!-- Brand Identity CF -->
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
-          <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
-          </svg>
+    /* Preserved Dynamic Watchlist Styling from app.js/bpjs.js/scalping.js */
+    .watchlist-container {
+      background-color: #131822 !important;
+      border: 1px solid #232B3A !important;
+      border-radius: 1.25rem;
+      overflow: hidden;
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+    }
+    .watchlist-row {
+      border-bottom: 1px solid #1E2533 !important;
+      transition: background-color 0.15s ease;
+    }
+    .watchlist-row:last-child { border-bottom: none !important; }
+    .watchlist-row:hover { background-color: rgba(30, 38, 54, 0.65); }
+    .watchlist-row-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) auto minmax(0, 0.9fr);
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.95rem 1.1rem 0.55rem 1.1rem;
+      cursor: pointer;
+    }
+    @media (min-width: 640px) {
+      .watchlist-row-main { padding: 1.05rem 1.35rem 0.65rem 1.35rem; }
+    }
+    .emiten-logo-wrap {
+      width: 2.4rem;
+      height: 2.4rem;
+      border-radius: 0.85rem;
+      background-color: #0B0E14;
+      border: 1px solid #2A3447;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .emiten-logo-fallback {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.65rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .watchlist-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.15rem 0.55rem;
+      border-radius: 0.5rem;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.625rem;
+      font-weight: 700;
+      background-color: rgba(229, 193, 123, 0.14) !important;
+      color: #E5C17B !important;
+      border: 1px solid rgba(229, 193, 123, 0.35) !important;
+    }
+    .watchlist-pill-warn {
+      background-color: rgba(245, 158, 11, 0.14) !important;
+      color: #FBBF24 !important;
+      border: 1px solid rgba(245, 158, 11, 0.35) !important;
+    }
+    .watchlist-pill-risk {
+      background-color: rgba(244, 63, 94, 0.14) !important;
+      color: #F43F5E !important;
+      border: 1px solid rgba(244, 63, 94, 0.35) !important;
+    }
+    .gold-glow {
+      box-shadow: 0 8px 24px -6px rgba(229, 193, 123, 0.35);
+    }
+    .mint-border-glow {
+      border-color: rgba(229, 193, 123, 0.5) !important;
+      box-shadow: 0 0 0 1px rgba(229, 193, 123, 0.2);
+    }
+    .terminal-panel {
+      background: linear-gradient(180deg, #141A24 0%, #10151E 100%);
+      border: 1px solid #222B3B;
+    }
+  </style>
+
+  <!-- PWA Manifest, Favicon & Mobile Web App Meta -->
+  <link rel="manifest" href="./manifest.json" />
+  <script>
+    window.__deferredInstallPrompt = null;
+    window.__scriptLoadErrors = [];
+    window.__bootRuntimeErrors = [];
+
+    window.addEventListener('error', function (e) {
+      if (e && e.message) {
+        window.__bootRuntimeErrors.push(e.message);
+      }
+    });
+
+    window.addEventListener('unhandledrejection', function (e) {
+      var msg = (e && e.reason && (e.reason.message || String(e.reason))) || 'Unhandled Promise Rejection';
+      window.__bootRuntimeErrors.push(msg);
+    });
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__deferredInstallPrompt = e;
+      try {
+        if (typeof deferredPrompt !== 'undefined') deferredPrompt = e;
+      } catch (_) {}
+      var directBox = document.getElementById('modal-direct-install-box');
+      if (directBox) directBox.classList.remove('hidden');
+    });
+
+    window.addEventListener('appinstalled', function () {
+      window.__deferredInstallPrompt = null;
+      try {
+        if (typeof deferredPrompt !== 'undefined') deferredPrompt = null;
+      } catch (_) {}
+      document.querySelectorAll('.pwa-install-only').forEach(function (el) {
+        el.classList.add('hidden');
+      });
+    });
+
+    // Helper Logo CypherFlow — STAR GROUP (SVG Monogram + Chart Bars)
+    window.renderCfLogoFallback = function (imgEl) {
+      if (!imgEl || !imgEl.parentElement) return;
+      imgEl.style.display = 'none';
+      if (imgEl.parentElement.querySelector('svg.cf-inline-logo')) return;
+      imgEl.parentElement.insertAdjacentHTML('beforeend',
+        '<svg class="cf-inline-logo w-full h-full p-1" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+          '<defs><linearGradient id="cfGold" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">' +
+            '<stop offset="0%" stop-color="#F7E4B8"/><stop offset="50%" stop-color="#E5C17B"/><stop offset="100%" stop-color="#A8823E"/>' +
+          '</linearGradient></defs>' +
+          '<rect x="2" y="2" width="60" height="60" rx="14" fill="#0B0E14" stroke="url(#cfGold)" stroke-width="2"/>' +
+          '<path d="M26 21C23.5 18.8 19.5 19.2 17.5 22C15.5 24.8 15.5 29.2 17.5 32C19.5 34.8 23.5 35.2 26 33" stroke="url(#cfGold)" stroke-width="3.6" stroke-linecap="round"/>' +
+          '<path d="M29 20H39M29 20V34M29 27H37" stroke="url(#cfGold)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<rect x="42" y="29" width="2.6" height="6" rx="1" fill="#E5C17B"/>' +
+          '<rect x="46" y="25" width="2.6" height="10" rx="1" fill="#F7E4B8"/>' +
+          '<rect x="50" y="21" width="2.6" height="14" rx="1" fill="#10B981"/>' +
+          '<path d="M14 40L32 37L50 31" stroke="url(#cfGold)" stroke-width="1.8" stroke-linecap="round"/>' +
+          '<text x="32" y="49" text-anchor="middle" fill="#F7E4B8" font-family="Georgia,serif" font-size="6.4" font-weight="bold" letter-spacing="0.4">CYPHERFLOW</text>' +
+          '<text x="32" y="55.5" text-anchor="middle" fill="#E5C17B" font-family="sans-serif" font-size="4.4" font-weight="700" letter-spacing="1.4">STAR GROUP</text>' +
+        '</svg>'
+      );
+    };
+  </script>
+  <link rel="icon" href="./1796396306465.jpg" />
+  <link rel="apple-touch-icon" href="./1796396306465.jpg" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CypherFlow" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com" onerror="window.__scriptLoadErrors.push('tailwindcss')"></script>
+  <script>
+    if (window.tailwind) {
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              brand: ['"Playfair Display"', 'Georgia', 'serif'],
+              sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+              mono: ['"JetBrains Mono"', 'monospace'],
+            },
+            colors: {
+              canvas: '#0B0E14',
+              surface: '#131822',
+              elevated: '#1B2230',
+              stroke: '#232B3A',
+              gold: '#E5C17B',
+              platinum: '#E2E8F0',
+              emerald: '#10B981',
+              coral: '#F43F5E',
+              mint: '#E5C17B',
+            }
+          }
+        }
+      };
+    }
+  </script>
+
+  <!-- Firebase Compat SDK (Auth + Realtime Database) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" onerror="window.__scriptLoadErrors.push('firebase-app')"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" onerror="window.__scriptLoadErrors.push('firebase-auth')"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js" onerror="window.__scriptLoadErrors.push('firebase-database')"></script>
+
+  <!-- Firebase RTDB Anti-Hang Timeout Wrapper -->
+  <script>
+    (function () {
+      if (typeof firebase === 'undefined' || !firebase.database || !firebase.database.Reference) return;
+      var proto = firebase.database.Reference.prototype;
+      var RTDB_TIMEOUT_MS = 4500;
+
+      function withTimeout(promise, label) {
+        var timer;
+        var timeoutPromise = new Promise(function (_, reject) {
+          timer = setTimeout(function () {
+            reject(new Error('RTDB_TIMEOUT (' + RTDB_TIMEOUT_MS + 'ms): ' + label));
+          }, RTDB_TIMEOUT_MS);
+        });
+        return Promise.race([promise, timeoutPromise]).finally(function () {
+          clearTimeout(timer);
+        });
+      }
+
+      if (typeof proto.once === 'function') {
+        var origOnce = proto.once;
+        proto.once = function (eventType, successCallback, failureCallback, context) {
+          var pathLabel = '';
+          try { pathLabel = this.toString(); } catch (_) {}
+          if (typeof successCallback === 'function') {
+            var settled = false;
+            var t = setTimeout(function () {
+              if (settled) return;
+              settled = true;
+              var err = new Error('RTDB_TIMEOUT (' + RTDB_TIMEOUT_MS + 'ms): ' + pathLabel);
+              if (typeof failureCallback === 'function') {
+                failureCallback.call(context || null, err);
+              }
+            }, RTDB_TIMEOUT_MS);
+
+            return origOnce.call(this, eventType, function (snap) {
+              if (settled) return;
+              settled = true;
+              clearTimeout(t);
+              successCallback.call(context || null, snap);
+            }, function (err) {
+              if (settled) return;
+              settled = true;
+              clearTimeout(t);
+              if (typeof failureCallback === 'function') {
+                failureCallback.call(context || null, err);
+              }
+            }, context);
+          }
+          return withTimeout(origOnce.call(this, eventType), pathLabel);
+        };
+      }
+
+      if (typeof proto.get === 'function') {
+        var origGet = proto.get;
+        proto.get = function () {
+          var pathLabel = '';
+          try { pathLabel = this.toString(); } catch (_) {}
+          return withTimeout(origGet.call(this), pathLabel);
+        };
+      }
+    })();
+  </script>
+
+  <!-- TradingView Lightweight Charts -->
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" onerror="window.__scriptLoadErrors.push('lightweight-charts')"></script>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-[#E5C17B]/30 selection:text-white font-sans bg-[#0B0E14] text-[#E2E8F0]">
+
+  <!-- Toast Notification -->
+  <div id="toast-box" class="fixed bottom-20 md:bottom-6 right-4 left-4 sm:left-auto sm:w-80 z-50 pointer-events-none space-y-2"></div>
+
+  <!-- MODAL TERMS OF USE & OJK DISCLAIMER -->
+  <div id="modal-terms-disclaimer" class="hidden fixed inset-0 z-[60] bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-[#131822] border border-[#232B3A] rounded-3xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl animate-card">
+      <div class="flex items-center gap-3 border-b border-[#232B3A] pb-3.5">
+        <div class="h-12 w-12 shrink-0 rounded-2xl bg-[#0B0E14] border border-[#E5C17B]/45 overflow-hidden flex items-center justify-center">
+          <img src="./1796396306465.jpg"
+               onerror="window.renderCfLogoFallback(this)"
+               alt="CypherFlow — STAR GROUP"
+               class="h-full w-full object-cover" />
         </div>
         <div>
-          <div class="flex items-center gap-2">
-            <span class="font-extrabold tracking-tight text-white text-base sm:text-lg">CF <span class="text-sky-400">QUANT</span></span>
-            <span class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-300 border border-sky-500/25">STARRI v13</span>
-          </div>
-          <p class="text-[11px] text-slate-400 hidden sm:block">Sistem Trading Otomatis Terkendali • XAUUSD &amp; BTCUSD</p>
+          <span class="px-2 py-0.5 rounded-md bg-[#231E14] border border-[#E5C17B]/40 text-[9px] font-mono font-bold text-[#E5C17B] uppercase tracking-wider">
+            PERSETUJUAN PENGGUNAAN & DISCLAIMER
+          </span>
+          <h3 class="text-base font-extrabold text-white mt-1">CypherFlow — Institutional Equity Screener</h3>
         </div>
       </div>
 
-      <!-- Center Live Telemetry Pills -->
-      <div class="hidden lg:flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-1.5">
-        <button onclick="switchSymbol('XAUUSD')" id="btn-xau" class="px-3 py-1 rounded-lg text-xs font-mono font-semibold transition bg-sky-500 text-slate-950">
-          XAUUSD (Emas)
-        </button>
-        <button onclick="switchSymbol('BTCUSD')" id="btn-btc" class="px-3 py-1 rounded-lg text-xs font-mono font-semibold transition text-slate-400 hover:text-white">
-          BTCUSD (Akhir Pekan)
-        </button>
-        <div class="h-4 w-[1px] bg-slate-800 mx-1"></div>
-        <div class="flex items-center gap-2 text-xs font-mono px-2">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span id="wib-clock" class="text-slate-300">--:--:-- WIB</span>
+      <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-4 space-y-2.5 text-xs text-[#E2E8F0] leading-relaxed max-h-64 overflow-y-auto">
+        <p>
+          <strong class="text-[#E5C17B]">1. Status Perangkat Lunak (Bukan Penasihat Investasi):</strong><br/>
+          <strong class="text-white">CypherFlow</strong> oleh <strong class="text-white">STAR GROUP</strong> adalah perangkat lunak penyaring data pasar modal (<em>Automated Quantitative Stock Screener</em>) untuk memantau aliran dana, anomali volume, VWAP, dan katalis korporasi. CypherFlow <strong class="text-white">bukan Penasihat Investasi berizin OJK</strong> dan tidak menerbitkan perintah beli/jual maupun jaminan imbal hasil.
+        </p>
+        <p>
+          <strong class="text-[#E5C17B]">2. Objektivitas Data & Tanggung Jawab Mandiri:</strong><br/>
+          Seluruh parameter seperti <em>Area Pantau</em>, <em>Resistance Terdekat</em>, dan <em>Batas Risiko (ATR)</em> dihasilkan secara algoritmik dari data pasar historis dan intraday. Keputusan transaksi beserta risikonya sepenuhnya menjadi tanggung jawab masing-masing pengguna.
+        </p>
+      </div>
+
+      <button type="button" onclick="setujuiTermsCypherFlow()" class="w-full bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] font-extrabold text-xs sm:text-sm py-3 px-4 rounded-2xl transition active:scale-95 gold-glow">
+        Saya Mengerti & Setuju (Masuk ke Terminal)
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL KAMUS & CARA BACA UNTUK PEMULA (1 MENIT) -->
+  <div id="modal-kamus-awam" class="hidden fixed inset-0 z-[55] bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-[#131822] border border-[#E5C17B]/35 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-2xl animate-card">
+      <div class="flex items-center justify-between border-b border-[#232B3A] pb-3.5">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-md bg-[#231E14] border border-[#E5C17B]/40 text-[10px] font-mono font-bold text-[#E5C17B] uppercase">PANDUAN CEPAT 1 MENIT</span>
+          <h3 class="text-base sm:text-lg font-extrabold text-white mt-1">Cara Membaca Terminal Saham CypherFlow</h3>
+        </div>
+        <button type="button" onclick="tutupModalKamus()" class="w-8 h-8 rounded-xl bg-[#0B0E14] border border-[#232B3A] text-slate-300 hover:text-white font-bold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-relaxed">
+        <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 space-y-1.5">
+          <span class="font-bold text-[#E5C17B] block">1. Tiga Menu Utama (Sesuai Jam Bursa)</span>
+          <p class="text-slate-300">• <strong class="text-white">Morning Flow (08:55–09:30):</strong> Mencari saham yang ramai diburu sejak bel pembukaan bursa.<br/>• <strong class="text-white">Intraday Momentum (09:00–15:50):</strong> Mencari saham yang sedang aktif bergerak cepat di tengah hari.<br/>• <strong class="text-white">Catalyst & Accum:</strong> Saham yang sedang dikumpulkan investor besar (<em>Smart Money</em>) atau punya berita aksi korporasi.</p>
+        </div>
+
+        <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 space-y-1.5">
+          <span class="font-bold text-emerald-400 block">2. Arti 3 Angka di Chart (Area Pantau, Resistance, ATR)</span>
+          <p class="text-slate-300">• <strong class="text-white">Area Pantau:</strong> Harga acuan yang sedang diamati sistem.<br/>• <strong class="text-[#E5C17B]">Resistance Terdekat:</strong> Batas atap harga terdekat (area rawan ambil untung/tertahan).<br/>• <strong class="text-rose-400">Batas Risiko (ATR):</strong> Batas bawah pengaman. Jika harga turun melewati garis ini, tren dianggap melemah.</p>
+        </div>
+
+        <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 space-y-1.5">
+          <span class="font-bold text-sky-400 block">3. Apa Itu HAKA & VWAP?</span>
+          <p class="text-slate-300">• <strong class="text-white">Dominasi HAKA:</strong> Banyak pembeli langsung mengambil harga penawaran atas tanpa menawar—tanda minat beli kuat.<br/>• <strong class="text-white">Di Atas VWAP:</strong> Harga saham saat ini berada di atas harga rata-rata transaksi hari itu (pembeli mayoritas sedang untung).</p>
+        </div>
+
+        <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 space-y-1.5">
+          <span class="font-bold text-amber-400 block">4. Cara Pakai Tombol Filter Harga</span>
+          <p class="text-slate-300">Gunakan tombol <strong class="text-white">≤ Rp 200, ≤ Rp 500, ≤ Rp 1.000</strong> di bagian atas untuk langsung menyaring saham sesuai ukuran modal atau harga per lembar yang kamu inginkan.</p>
         </div>
       </div>
 
-      <!-- Right Action Controls: Beginner Toggle & 1-Minute Guide -->
-      <div class="flex items-center gap-2 sm:gap-3">
-        <!-- Toggle Penjelasan Pemula -->
-        <button onclick="toggleBeginnerMode()" id="beginner-toggle-btn" class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-sky-500/40 bg-sky-500/10 text-sky-300 text-xs font-semibold hover:bg-sky-500/20 transition">
-          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-          </svg>
-          <span id="beginner-toggle-label">Mode Pemula: ON</span>
-        </button>
-
-        <!-- Panduan 1 Menit -->
-        <button onclick="openGuideModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
-          Cara Kerja?
+      <div class="flex justify-end pt-2 border-t border-[#232B3A]">
+        <button type="button" onclick="tutupModalKamus()" class="bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] font-extrabold text-xs px-5 py-2.5 rounded-xl transition">
+          Paham, Kembali ke Terminal
         </button>
       </div>
     </div>
-  </header>
+  </div>
 
-  <!-- MAIN WORKSPACE: ASYMMETRICAL SPLIT COCKPIT -->
-  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+  <!-- SCREEN 0: INITIAL BOOT LOADER -->
+  <section id="boot-loader" class="min-h-screen flex flex-col items-center justify-center p-4 gap-4 bg-[#0B0E14]">
+    <div class="h-16 w-16 rounded-2xl bg-[#131822] border border-[#E5C17B]/45 overflow-hidden flex items-center justify-center shadow-lg animate-pulse">
+      <img src="./1796396306465.jpg"
+           onerror="window.renderCfLogoFallback(this)"
+           alt="CypherFlow — STAR GROUP"
+           class="h-full w-full object-cover" />
+    </div>
+    <div class="text-center space-y-1 max-w-sm">
+      <div class="inline-flex items-center gap-2 justify-center">
+        <span class="font-brand text-2xl font-bold text-white tracking-tight">CypherFlow</span>
+        <span class="text-[9px] leading-[1.1] tracking-[0.18em] text-[#E5C17B] uppercase font-semibold text-left">STAR<br/>GROUP</span>
+      </div>
+      <p id="boot-status-text" class="text-xs text-slate-400">Memverifikasi sesi terminal...</p>
+      <p id="boot-error-detail" class="hidden text-[11px] font-mono text-amber-300 bg-[#131822] border border-[#232B3A] rounded-xl px-3 py-2 mt-2 break-words"></p>
+    </div>
 
-    <!-- LEFT / CENTER STAGE (8 COLUMNS): AI NARRATOR + LIVE SNR/EMA CHART + PYRAMID LADDER -->
-    <section class="lg:col-span-8 flex flex-col gap-5">
+    <div id="boot-recovery-box" class="hidden flex flex-col sm:flex-row items-center gap-2 mt-2">
+      <button type="button" onclick="paksaBukaAuthGate()" class="bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] text-xs font-extrabold px-4 py-2.5 rounded-xl transition active:scale-95">
+        Buka Halaman Login
+      </button>
+      <button type="button" onclick="resetCacheDanReload()" class="bg-[#131822] hover:bg-[#1B2230] border border-[#232B3A] text-[#E2E8F0] text-xs font-semibold px-4 py-2.5 rounded-xl transition active:scale-95">
+        Reset Cache & Muat Ulang
+      </button>
+    </div>
+  </section>
 
-      <!-- 1. LIVE AI NARRATOR BANNER (Penjelasan Bahasa Sehari-hari) -->
-      <div id="narrator-card" class="glass-card rounded-2xl p-4 sm:p-5 border-l-4 border-l-emerald-400 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="space-y-1.5">
-          <div class="flex items-center gap-2">
-            <span id="status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-              Robot Aktif Memantau
-            </span>
-            <span id="session-badge" class="text-xs font-mono text-slate-400">Sesi Optimal: 08:00 – 22:00 WIB</span>
+  <!-- SCREEN 1: GOOGLE AUTH GATE (SPLIT ARCHITECTURAL LOGIN) -->
+  <section id="auth-gate" class="hidden min-h-screen flex items-center justify-center p-4 bg-[#0B0E14] bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(229,193,123,0.12),transparent)]">
+    <div class="bg-[#131822] border border-[#232B3A] rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-6 shadow-2xl animate-card">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="h-12 w-12 shrink-0 rounded-2xl bg-[#0B0E14] border border-[#E5C17B]/45 overflow-hidden flex items-center justify-center">
+            <img src="./1796396306465.jpg"
+                 onerror="window.renderCfLogoFallback(this)"
+                 alt="CypherFlow — STAR GROUP"
+                 class="h-full w-full object-cover" />
           </div>
-          <h1 id="narrator-headline" class="text-base sm:text-lg font-bold text-white leading-snug">
-            Tren Emas (XAUUSD) sedang NAIK — Robot menunggu harga menyentuh lantai aman (Support) untuk membuka posisi Buy.
-          </h1>
-          <p id="narrator-subtext" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            Sistem tidak asal masuk posisi. Robot memastikan ketiga garis tren (Triple EMA) sejajar dan harga tidak menabrak batas atas (Resistance) agar peluang profit jauh lebih aman.
+          <div class="flex items-center gap-2.5">
+            <h1 class="font-brand text-2xl font-bold text-white tracking-tight">CypherFlow</h1>
+            <span class="text-[9px] leading-[1.15] tracking-[0.18em] text-[#E5C17B] uppercase font-semibold border-l border-[#232B3A] pl-2.5">STAR<br/>GROUP</span>
+          </div>
+        </div>
+        <span class="px-2.5 py-1 rounded-lg bg-[#231E14] border border-[#E5C17B]/40 text-[10px] font-mono font-bold text-[#E5C17B]">IDX EQUITY</span>
+      </div>
+
+      <!-- Diagnostic Warning Banner -->
+      <div id="auth-timeout-notice" class="hidden bg-amber-500/10 border border-amber-500/40 rounded-2xl p-3.5 space-y-2">
+        <p id="auth-timeout-text" class="text-[11px] text-amber-200 leading-relaxed font-mono">
+          Koneksi database verifikasi lambat. Silakan klik tombol di bawah untuk menyegarkan sesi atau masuk ulang.
+        </p>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="window.location.reload()" class="bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] text-[11px] font-extrabold px-3 py-1.5 rounded-xl transition">
+            Coba Verifikasi Ulang
+          </button>
+          <button type="button" onclick="resetCacheDanReload()" class="bg-[#0B0E14] hover:bg-[#1B2230] border border-[#232B3A] text-[#E2E8F0] text-[11px] font-semibold px-3 py-1.5 rounded-xl transition">
+            Reset Cache
+          </button>
+        </div>
+      </div>
+
+      <!-- STATE A: LOGIN GOOGLE -->
+      <div id="auth-state-login" class="space-y-4">
+        <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-4 space-y-1.5">
+          <p class="text-xs font-bold text-white">Terminal Penyaring Saham IDX Berbasis Aliran Dana</p>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Pemindaian aliran dana pagi (<em>Morning Flow</em>), scanner order flow intraday (<em>Intraday Momentum</em>), radar akumulasi & katalis (<em>Catalyst & Accum</em>), serta pemantauan makro global memerlukan otorisasi akun Google oleh STAR GROUP.
           </p>
         </div>
 
-        <!-- Live Price Box -->
-        <div class="shrink-0 bg-slate-950/80 border border-slate-800 rounded-xl px-4 py-3 text-right">
-          <div class="text-[11px] font-mono text-slate-400 uppercase" id="active-pair-label">XAUUSD • M5</div>
-          <div id="live-price-display" class="text-xl sm:text-2xl font-mono font-bold text-sky-400 tabular-nums">2648.40</div>
-          <div id="trend-direction-text" class="text-[11px] font-semibold text-emerald-400 mt-0.5">▲ Tren Utama Bullish</div>
-        </div>
-      </div>
-
-      <!-- 2. VISUAL CHART PANEL (SnR + Triple EMA Visualizer) -->
-      <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="text-sm sm:text-base font-bold text-white">Peta Pergerakan Harga &amp; Area Aman (SnR + Triple EMA)</h2>
-            <p class="text-xs text-slate-400">Garis putus-putus menunjukkan batas atas &amp; batas bawah yang dijaga robot secara otomatis.</p>
-          </div>
-          <!-- Mobile Symbol Switcher -->
-          <div class="flex lg:hidden items-center gap-1.5 bg-slate-900 p-1 rounded-lg border border-slate-800">
-            <button onclick="switchSymbol('XAUUSD')" class="px-2.5 py-1 rounded text-xs font-mono bg-sky-500 text-slate-950 font-bold">XAUUSD</button>
-            <button onclick="switchSymbol('BTCUSD')" class="px-2.5 py-1 rounded text-xs font-mono text-slate-400">BTCUSD</button>
-          </div>
-        </div>
-
-        <!-- Interactive Canvas Chart -->
-        <div class="relative w-full h-[300px] sm:h-[340px] bg-[#05080F] rounded-xl border border-slate-800/90 overflow-hidden">
-          <canvas id="quantChart" class="w-full h-full block"></canvas>
-          
-          <!-- Floating Chart Legend Overlay -->
-          <div class="absolute top-3 left-3 flex flex-wrap gap-2 pointer-events-none">
-            <span class="px-2 py-1 rounded-md bg-slate-950/85 border border-rose-500/30 text-[11px] font-mono text-rose-300">
-              --- Batas Atas (Resistance): <strong id="res-val">2654.00</strong>
-            </span>
-            <span class="px-2 py-1 rounded-md bg-slate-950/85 border border-emerald-500/30 text-[11px] font-mono text-emerald-300">
-              --- Lantai Aman (Support): <strong id="sup-val">2642.50</strong>
-            </span>
-          </div>
-        </div>
-
-        <!-- Beginner Visual Guide Box (Toggled by Mode Pemula) -->
-        <div class="beginner-hint rounded-xl bg-sky-950/30 border border-sky-500/20 p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div class="flex items-start gap-2.5">
-            <span class="w-2.5 h-2.5 rounded-full bg-rose-400 mt-1 shrink-0"></span>
-            <div>
-              <strong class="text-slate-200 block">Garis Merah (Resistance)</strong>
-              <span class="text-slate-400">Atap harga. Robot <strong>dilarang Buy</strong> terlalu dekat garis ini agar tidak nyangkut di pucuk.</span>
-            </div>
-          </div>
-          <div class="flex items-start gap-2.5">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 mt-1 shrink-0"></span>
-            <div>
-              <strong class="text-slate-200 block">Garis Hijau (Support)</strong>
-              <span class="text-slate-400">Lantai pantulan harga. Area incaran utama robot untuk membuka posisi terbaik.</span>
-            </div>
-          </div>
-          <div class="flex items-start gap-2.5">
-            <span class="w-2.5 h-2.5 rounded-full bg-sky-400 mt-1 shrink-0"></span>
-            <div>
-              <strong class="text-slate-200 block">3 Garis Melengkung (EMA)</strong>
-              <span class="text-slate-400">Penunjuk arah arus besar (EMA 200, 50, 20). Jika sejajar ke atas, robot fokus mencari peluang naik.</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 3. SMART PYRAMID ACTIVE LAYERS (Tangga Posisi Berjalan) -->
-      <div class="glass-card rounded-2xl p-4 sm:p-5">
-        <div class="flex items-center justify-between mb-3">
-          <div>
-            <h2 class="text-sm sm:text-base font-bold text-white">Tangga Posisi Aktif (Smart Pyramid)</h2>
-            <p class="text-xs text-slate-400">Robot membagi modal secara bertahap dan terukur, bukan langsung masuk besar sekaligus.</p>
-          </div>
-          <div class="text-right">
-            <span class="text-[11px] text-slate-400 block">Total Floating P&amp;L</span>
-            <span id="floating-pnl" class="font-mono font-bold text-sm sm:text-base text-emerald-400">+$14.80</span>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="pyramid-layers-grid">
-          <!-- Layer 1 -->
-          <div class="rounded-xl bg-slate-900/80 border border-emerald-500/30 p-3.5">
-            <div class="flex items-center justify-between text-xs mb-1.5">
-              <span class="font-mono font-bold text-emerald-400">LAYER 1 • AKTIF</span>
-              <span class="font-mono text-slate-400">0.01 Lot</span>
-            </div>
-            <div class="text-sm font-mono font-semibold text-white">BUY @ 2644.10</div>
-            <div class="mt-2 pt-2 border-t border-slate-800 flex justify-between text-xs">
-              <span class="text-slate-400">Profit saat ini:</span>
-              <span class="font-mono text-emerald-400 font-semibold">+$10.50</span>
-            </div>
-          </div>
-
-          <!-- Layer 2 -->
-          <div class="rounded-xl bg-slate-900/80 border border-sky-500/30 p-3.5">
-            <div class="flex items-center justify-between text-xs mb-1.5">
-              <span class="font-mono font-bold text-sky-400">LAYER 2 • AKTIF</span>
-              <span class="font-mono text-slate-400">0.01 Lot</span>
-            </div>
-            <div class="text-sm font-mono font-semibold text-white">BUY @ 2646.25</div>
-            <div class="mt-2 pt-2 border-t border-slate-800 flex justify-between text-xs">
-              <span class="text-slate-400">Profit saat ini:</span>
-              <span class="font-mono text-emerald-400 font-semibold">+$4.30</span>
-            </div>
-          </div>
-
-          <!-- Layer 3 Standby -->
-          <div class="rounded-xl bg-slate-950/60 border border-dashed border-slate-800 p-3.5 flex flex-col justify-center">
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="font-mono font-semibold text-slate-500">LAYER 3 • CADANGAN</span>
-              <span class="font-mono text-slate-600">Siaga</span>
-            </div>
-            <p class="text-xs text-slate-500">Akan terbuka otomatis hanya jika tren menguat dan jarak aman terpenuhi.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- RIGHT DOCK (4 COLUMNS): 3-STEP GUIDED CONTROL PANEL -->
-    <aside class="lg:col-span-4 flex flex-col gap-5">
-
-      <!-- Connection & Firebase Health Card -->
-      <div class="glass-card rounded-2xl p-4 flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div id="fb-indicator-dot" class="w-3 h-3 rounded-full bg-amber-400 shadow-sm"></div>
-          <div>
-            <div id="fb-status-title" class="text-xs font-bold text-white">Mode Preview Interaktif</div>
-            <div id="fb-status-desc" class="text-[11px] text-slate-400">Siap dihubungkan ke Firebase &amp; MT5</div>
-          </div>
-        </div>
-        <span class="text-[10px] font-mono px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-400">UID: ...UxNi2</span>
-      </div>
-
-      <!-- STEP 1: ATUR UKURAN MODAL (LOT) -->
-      <div class="glass-card rounded-2xl p-5 space-y-4">
-        <div class="flex items-center justify-between">
-          <span class="px-2.5 py-0.5 rounded-md bg-sky-500/15 text-sky-400 font-mono text-[11px] font-bold">LANGKAH 1</span>
-          <span class="text-xs text-slate-400">Ukuran Transaksi</span>
-        </div>
-        <div>
-          <h3 class="text-base font-bold text-white">Atur Ukuran Lot Robot</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Semakin kecil angka Lot, semakin santai dan aman ketahanan modalmu.</p>
-        </div>
-
-        <!-- Lot Stepper Input -->
-        <div class="flex items-center gap-2">
-          <button onclick="adjustLot(-0.01)" class="w-11 h-11 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-lg font-bold text-white transition">-</button>
-          <input id="lot-input" type="number" step="0.01" min="0.01" max="10" value="0.01" oninput="updateLotRisk()" class="flex-1 h-11 bg-slate-950 border border-slate-700 rounded-xl text-center font-mono text-lg font-bold text-sky-400 cyan-ring" />
-          <button onclick="adjustLot(0.01)" class="w-11 h-11 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-lg font-bold text-white transition">+</button>
-        </div>
-
-        <!-- Quick Presets for Beginners -->
-        <div class="grid grid-cols-3 gap-2">
-          <button onclick="setLot(0.01)" class="py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-sky-500/20 border border-slate-800 hover:border-sky-500/40 text-xs transition text-center">
-            <strong class="block text-emerald-400 font-mono">0.01</strong>
-            <span class="text-[10px] text-slate-400">Pemula / Aman</span>
-          </button>
-          <button onclick="setLot(0.03)" class="py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-sky-500/20 border border-slate-800 hover:border-sky-500/40 text-xs transition text-center">
-            <strong class="block text-sky-400 font-mono">0.03</strong>
-            <span class="text-[10px] text-slate-400">Menengah</span>
-          </button>
-          <button onclick="setLot(0.05)" class="py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-sky-500/20 border border-slate-800 hover:border-sky-500/40 text-xs transition text-center">
-            <strong class="block text-amber-400 font-mono">0.05</strong>
-            <span class="text-[10px] text-slate-400">Agresif</span>
-          </button>
-        </div>
-
-        <!-- Plain-Language Risk Estimator -->
-        <div class="rounded-xl bg-slate-950/90 border border-slate-800 p-3 flex items-center justify-between text-xs">
-          <span class="text-slate-400">Nilai per gerak 100 pips:</span>
-          <span id="risk-estimate-label" class="font-mono font-bold text-emerald-400">± $10.00 (Aman)</span>
-        </div>
-
-        <button onclick="syncControl('lot')" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs tracking-wide transition shadow-lg shadow-sky-500/15">
-          Terapkan Lot ke Robot MT5
+        <button type="button" onclick="loginDenganGoogle()" id="btn-google-login" class="w-full flex items-center justify-center gap-3 bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] font-extrabold text-xs sm:text-sm py-3.5 px-4 rounded-2xl transition active:scale-95 gold-glow">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+            <path fill="#0B0E14" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+            <path fill="#0B0E14" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#0B0E14" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+            <path fill="#0B0E14" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+          </svg>
+          Masuk dengan Akun Google
         </button>
       </div>
 
-      <!-- STEP 2: REM KEAMANAN & BERITA (NEWS PAUSE) -->
-      <div class="glass-card rounded-2xl p-5 space-y-4">
-        <div class="flex items-center justify-between">
-          <span class="px-2.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400 font-mono text-[11px] font-bold">LANGKAH 2</span>
-          <span class="text-xs text-slate-400">Perlindungan Otomatis</span>
+      <!-- STATE B: PENDING APPROVAL -->
+      <div id="auth-state-pending" class="hidden space-y-3.5">
+        <div class="bg-[#0B0E14] border border-amber-500/40 rounded-2xl p-4 space-y-2">
+          <div class="flex items-center gap-2">
+            <span class="h-2.5 w-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+            <span class="text-xs font-bold text-amber-400">Menunggu Persetujuan Administrator</span>
+          </div>
+          <p class="text-xs text-[#E2E8F0] leading-relaxed">
+            Akun <strong id="pending-user-email" class="text-white font-mono"></strong> sedang dalam antrean izin akses CypherFlow. Hubungi Admin STAR GROUP untuk aktivasi lisensi perangkat lunak (Minggu / Bulan / Tahun).
+          </p>
         </div>
 
-        <div class="flex items-start justify-between gap-3">
-          <div>
-            <h3 class="text-base font-bold text-white">Rem Berita (News Pause)</h3>
-            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
-              Aktifkan tombol ini jika sedang ada berita besar (seperti NFP / FOMC) agar robot berhenti membuka transaksi baru sementara.
+        <button type="button" onclick="hubungiAdminWA('aktivasi')" class="w-full flex items-center justify-center gap-2 bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] font-extrabold text-xs sm:text-sm py-3.5 px-4 rounded-2xl transition active:scale-95 gold-glow">
+          Hubungi Admin WA (0895-3178-9261)
+        </button>
+
+        <button type="button" onclick="logoutGoogle()" class="w-full bg-[#1B2230] hover:bg-[#232B3A] border border-[#232B3A] text-[#E2E8F0] text-xs font-bold py-2.5 rounded-2xl transition">
+          Keluar / Ganti Akun Google
+        </button>
+      </div>
+
+      <!-- STATE C: EXPIRED SUBSCRIPTION -->
+      <div id="auth-state-expired" class="hidden space-y-3.5">
+        <div class="bg-[#0B0E14] border border-[#F43F5E]/40 rounded-2xl p-4 space-y-2">
+          <div class="flex items-center gap-2">
+            <span class="h-2.5 w-2.5 rounded-full bg-[#F43F5E]"></span>
+            <span class="text-xs font-bold text-[#F43F5E]">Masa Aktif Lisensi Screener Berakhir</span>
+          </div>
+          <p class="text-xs text-[#E2E8F0] leading-relaxed">
+            Masa aktif akun <strong id="expired-user-email" class="text-white font-mono"></strong> berakhir pada <strong id="expired-date-label" class="text-rose-300 font-mono">-</strong>. Hubungi Admin untuk perpanjangan akses.
+          </p>
+        </div>
+
+        <button type="button" onclick="hubungiAdminWA('perpanjang')" class="w-full flex items-center justify-center gap-2 bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] font-extrabold text-xs sm:text-sm py-3.5 px-4 rounded-2xl transition active:scale-95 gold-glow">
+          Perpanjang ke Admin WA (0895-3178-9261)
+        </button>
+
+        <button type="button" onclick="logoutGoogle()" class="w-full bg-[#1B2230] hover:bg-[#232B3A] border border-[#232B3A] text-[#E2E8F0] text-xs font-bold py-2.5 rounded-2xl transition">
+          Keluar / Ganti Akun Google
+        </button>
+      </div>
+
+      <!-- PWA Install Box -->
+      <div class="pwa-install-only bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <span class="text-[11px] font-bold text-white block">Pasang Aplikasi Web (PWA)</span>
+            <span class="text-[10px] text-slate-400 block leading-snug mt-0.5">
+              Akses terminal layar penuh langsung dari layar utama HP.
+            </span>
+          </div>
+          <button type="button" onclick="triggerInstallPWA()" class="shrink-0 bg-[#1B2230] hover:bg-[#232B3A] border border-[#E5C17B]/40 text-[#E5C17B] text-[11px] font-bold px-3.5 py-2 rounded-xl transition active:scale-95">
+            Pasang App
+          </button>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-center text-slate-500">
+        © 2026 CypherFlow — STAR GROUP. Perangkat lunak penyaring data pasar modal.
+      </p>
+    </div>
+  </section>
+
+  <!-- SCREEN 2: MAIN INSTITUTIONAL TERMINAL (NEW ARCHITECTURAL SIDEBAR + BENTO LAYOUT) -->
+  <div id="main-app" class="hidden min-h-screen flex-col pb-24 md:pb-0 bg-[#0B0E14]">
+
+    <!-- Top Compact Command Bar -->
+    <header class="sticky top-0 z-40 bg-[#0B0E14]/95 backdrop-blur-md border-b border-[#1E2634]">
+      <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <!-- Left Brand -->
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="h-10 w-10 shrink-0 rounded-xl bg-[#131822] border border-[#E5C17B]/55 overflow-hidden flex items-center justify-center shadow-md">
+            <img src="./1796396306465.jpg"
+                 onerror="window.renderCfLogoFallback(this)"
+                 alt="CypherFlow — STAR GROUP"
+                 class="h-full w-full object-cover" />
+          </div>
+          <div class="flex items-center gap-2.5 min-w-0">
+            <h1 class="font-brand text-xl sm:text-2xl font-bold tracking-tight text-white leading-none truncate">CypherFlow</h1>
+            <div class="flex flex-col justify-center border-l border-[#232B3A] pl-2.5">
+              <span class="text-[9px] leading-[1.1] tracking-[0.18em] text-[#E5C17B] uppercase font-bold">STAR<br/>GROUP</span>
+            </div>
+            <span id="role-badge" class="hidden sm:inline-flex items-center gap-1.5 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-md bg-[#231E14] text-[#E5C17B] border border-[#E5C17B]/40 ml-1">
+              <span class="h-1.5 w-1.5 rounded-full bg-[#E5C17B] animate-pulse"></span>
+              TERMINAL
+            </span>
+          </div>
+        </div>
+
+        <!-- Center Quick Actions: Beginner Guide Toggle & 1-Minute Dictionary -->
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- Beginner Helper Toggle -->
+          <button type="button" id="btn-toggle-panduan" onclick="togglePanduanPemula()" class="inline-flex items-center gap-1.5 bg-[#131822] hover:bg-[#1B2230] border border-[#E5C17B]/45 text-[#E5C17B] text-xs font-bold px-3 py-1.5 rounded-xl transition active:scale-95">
+            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span id="label-toggle-panduan" class="hidden sm:inline">Panduan Awam: ON</span>
+            <span class="sm:hidden">Panduan</span>
+          </button>
+
+          <!-- Kamus 1 Menit -->
+          <button type="button" onclick="bukaModalKamus()" class="inline-flex items-center gap-1.5 bg-[#131822] hover:bg-[#1B2230] border border-[#232B3A] text-[#E2E8F0] text-xs font-semibold px-3 py-1.5 rounded-xl transition active:scale-95">
+            <span class="hidden sm:inline">Cara Baca?</span>
+            <span class="sm:hidden">?</span>
+          </button>
+
+          <span id="clock-wib" class="hidden md:inline-block font-mono text-xs text-[#E2E8F0] bg-[#131822] border border-[#232B3A] px-3 py-1.5 rounded-xl tabular-nums">--:-- WIB</span>
+
+          <button type="button" onclick="triggerInstallPWA()" class="pwa-install-only hidden sm:inline-flex items-center gap-1.5 bg-[#131822] hover:bg-[#1B2230] border border-[#232B3A] text-[#E2E8F0] text-xs font-semibold px-3 py-1.5 rounded-xl transition active:scale-95">
+            <svg class="w-3.5 h-3.5 text-[#E5C17B] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" />
+            </svg>
+            <span>Pasang App</span>
+          </button>
+
+          <button type="button" onclick="salinSemuaValid()" class="bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] text-xs font-extrabold px-3.5 py-1.5 rounded-xl transition active:scale-95">
+            Salin Data
+          </button>
+
+          <button type="button" onclick="gantiMenu('berita')" title="Notifikasi & Risiko Makro" class="relative bg-[#131822] hover:bg-[#1B2230] border border-[#232B3A] text-[#E2E8F0] hover:text-white p-2 rounded-xl transition active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            <span id="header-bell-dot" class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#F43F5E]"></span>
+          </button>
+
+          <button id="btn-admin-settings" type="button" onclick="bukaModalSettings()" title="Pengaturan Admin" class="hidden relative bg-[#131822] hover:bg-[#1B2230] border border-[#232B3A] text-[#E2E8F0] hover:text-white p-2 rounded-xl transition active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span id="pending-dot" class="hidden absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-amber-400"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Horizontal Quick Strip (Hanya muncul di layar HP/Tablet kecil; Desktop memakai Left Vertical Sidebar) -->
+      <div class="md:hidden px-4 flex gap-1.5 border-t border-[#1E2634] overflow-x-auto no-scrollbar">
+        <button type="button" onclick="gantiMenu('sinyal')" class="border-b-2 border-transparent text-slate-400 hover:text-white text-xs font-bold px-3 py-2.5 whitespace-nowrap">
+          Morning Flow
+        </button>
+        <button type="button" onclick="gantiMenu('scalping')" class="border-b-2 border-transparent text-slate-400 hover:text-white text-xs font-semibold px-3 py-2.5 whitespace-nowrap">
+          Intraday Momentum
+        </button>
+        <button type="button" onclick="gantiMenu('investment')" class="border-b-2 border-transparent text-slate-400 hover:text-white text-xs font-semibold px-3 py-2.5 whitespace-nowrap">
+          Catalyst & Accum
+        </button>
+        <button type="button" onclick="gantiMenu('history')" class="border-b-2 border-transparent text-slate-400 hover:text-white text-xs font-semibold px-3 py-2.5 whitespace-nowrap">
+          Log Performa
+        </button>
+        <button type="button" onclick="gantiMenu('berita')" class="border-b-2 border-transparent text-slate-400 hover:text-white text-xs font-semibold px-3 py-2.5 whitespace-nowrap">
+          Makro
+        </button>
+        <button type="button" onclick="gantiMenu('funnel')" class="border-b-2 border-transparent text-slate-400 hover:text-white text-xs font-semibold px-3 py-2.5 whitespace-nowrap">
+          Screening
+        </button>
+      </div>
+    </header>
+
+    <!-- NEW ARCHITECTURAL WORKSPACE: LEFT VERTICAL COMMAND RAIL + RIGHT CONTENT STAGE -->
+    <div class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-5 pb-12 flex-1 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT VERTICAL COMMAND SIDEBAR (Desktop md:col-span-3 lg:col-span-2) -->
+      <aside class="hidden md:flex md:col-span-3 lg:col-span-2 flex-col gap-4 sticky top-20">
+        <div class="terminal-panel rounded-2xl p-2.5 space-y-1">
+          <div class="px-2.5 pt-1 pb-2 text-[10px] font-mono font-bold uppercase tracking-widest text-slate-500">
+            MODUL SCREENER
+          </div>
+
+          <button type="button" onclick="gantiMenu('sinyal')" id="nav-sinyal" class="nav-tab w-full flex items-center justify-between text-left border-l-2 border-[#E5C17B] bg-[#1B2230] text-[#E5C17B] text-xs font-bold px-3 py-2.5 rounded-xl transition">
+            <span>Morning Flow</span>
+            <span class="text-[9px] font-mono opacity-80">08:55</span>
+          </button>
+
+          <button type="button" onclick="gantiMenu('scalping')" id="nav-scalping" class="nav-tab w-full flex items-center justify-between text-left border-l-2 border-transparent text-slate-400 hover:text-white hover:bg-[#171E2B] text-xs font-semibold px-3 py-2.5 rounded-xl transition">
+            <span class="inline-flex items-center gap-1.5">
+              <span id="scalp-nav-dot" class="h-2 w-2 rounded-full bg-[#E5C17B] animate-pulse"></span>
+              Intraday
+            </span>
+            <span id="badge-scalp" class="px-1.5 py-0.2 rounded bg-[#0B0E14] text-[9px] font-mono text-[#E2E8F0] border border-[#232B3A]">LIVE</span>
+          </button>
+
+          <button type="button" onclick="gantiMenu('investment')" id="nav-investment" class="nav-tab w-full flex items-center justify-between text-left border-l-2 border-transparent text-slate-400 hover:text-white hover:bg-[#171E2B] text-xs font-semibold px-3 py-2.5 rounded-xl transition">
+            <span>Catalyst & Accum</span>
+            <span id="badge-investment" class="px-1.5 py-0.2 rounded bg-[#0B0E14] text-[9px] font-mono text-[#E2E8F0] border border-[#232B3A]">0</span>
+          </button>
+
+          <div class="my-1.5 border-t border-[#1E2634]"></div>
+          <div class="px-2.5 pt-1 pb-1 text-[10px] font-mono font-bold uppercase tracking-widest text-slate-500">
+            RISET & EVALUASI
+          </div>
+
+          <button type="button" onclick="gantiMenu('history')" id="nav-history" class="nav-tab w-full flex items-center justify-between text-left border-l-2 border-transparent text-slate-400 hover:text-white hover:bg-[#171E2B] text-xs font-semibold px-3 py-2.5 rounded-xl transition">
+            <span>Log Performa</span>
+            <span id="badge-history" class="px-1.5 py-0.2 rounded bg-[#0B0E14] text-[9px] font-mono text-[#E2E8F0] border border-[#232B3A]">0</span>
+          </button>
+
+          <button type="button" onclick="gantiMenu('berita')" id="nav-berita" class="nav-tab w-full flex items-center justify-between text-left border-l-2 border-transparent text-slate-400 hover:text-white hover:bg-[#171E2B] text-xs font-semibold px-3 py-2.5 rounded-xl transition">
+            <span>Berita & Makro</span>
+            <span id="badge-risk" class="px-1.5 py-0.2 rounded bg-[#0B0E14] text-[9px] font-mono text-[#E2E8F0] border border-[#232B3A]">-</span>
+          </button>
+
+          <button type="button" onclick="gantiMenu('funnel')" id="nav-funnel" class="nav-tab w-full flex items-center justify-between text-left border-l-2 border-transparent text-slate-400 hover:text-white hover:bg-[#171E2B] text-xs font-semibold px-3 py-2.5 rounded-xl transition">
+            <span>Filter 15 → 5</span>
+          </button>
+
+          <button type="button" onclick="gantiMenu('admin')" id="nav-admin" class="hidden nav-tab w-full flex items-center justify-between text-left border-l-2 border-transparent text-slate-400 hover:text-white hover:bg-[#171E2B] text-xs font-semibold px-3 py-2.5 rounded-xl transition">
+            <span>Admin Studio</span>
+            <span id="badge-admin-err" class="px-1.5 py-0.2 rounded bg-[#0B0E14] text-[9px] font-mono font-bold text-[#E5C17B] border border-[#232B3A]">OK</span>
+          </button>
+        </div>
+
+        <!-- Sidebar Quick Help & WA Support Box -->
+        <div class="terminal-panel rounded-2xl p-3.5 space-y-2.5 text-xs">
+          <div class="font-bold text-white flex items-center justify-between">
+            <span>Bantuan & Kamus</span>
+            <span class="text-[10px] font-mono text-[#E5C17B]">IDX</span>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Bingung membaca istilah seperti <em>HAKA</em>, <em>VWAP</em>, atau <em>ATR</em>? Buka ringkasan 1 menit di bawah.
+          </p>
+          <button type="button" onclick="bukaModalKamus()" class="w-full bg-[#1B2230] hover:bg-[#232B3A] border border-[#E5C17B]/35 text-[#E5C17B] font-bold text-[11px] py-2 rounded-xl transition">
+            Buka Panduan 1 Menit
+          </button>
+          <button type="button" onclick="hubungiAdminWA('bantuan')" class="w-full bg-[#0B0E14] hover:bg-[#171E2B] border border-[#232B3A] text-slate-300 font-semibold text-[11px] py-2 rounded-xl transition">
+            Chat Admin WA
+          </button>
+        </div>
+      </aside>
+
+      <!-- RIGHT MAIN WORKSPACE STAGE (md:col-span-9 lg:col-span-10) -->
+      <main class="md:col-span-9 lg:col-span-10 min-w-0 space-y-5">
+
+        <!-- Global Macro Ticker Strip -->
+        <section id="macro-strip" class="flex lg:grid lg:grid-cols-5 gap-2.5 overflow-x-auto no-scrollbar pb-0.5"></section>
+
+        <!-- MACRO RISK GUARD BANNER -->
+        <section id="macro-guard-banner" class="hidden rounded-2xl p-4 sm:p-5 border space-y-2 animate-card"></section>
+
+        <!-- VIEW 1: MORNING FLOW -->
+        <div id="view-sinyal" class="space-y-5">
+
+          <!-- PLAIN-LANGUAGE BEGINNER EXPLAINER BANNER (Toggled by Panduan Awam) -->
+          <div class="panduan-pemula-box terminal-panel rounded-2xl p-4 border-l-4 border-l-[#E5C17B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-[#231E14] text-[#E5C17B] font-mono text-[10px] font-bold">CARA PAKAI MORNING FLOW</span>
+                <span class="text-[11px] text-slate-400">Sesi Pembukaan Bursa (08:55 – 09:30 WIB)</span>
+              </div>
+              <p class="text-xs text-slate-200 leading-relaxed">
+                Halaman ini menyaring <strong class="text-white">saham yang langsung ramai diburu pembeli sejak pagi</strong>. Pilih batas harga sesuai modalmu di bawah, lalu ketuk salah satu saham untuk melihat alasan masuk radar dan batas aman harganya.
+              </p>
+            </div>
+            <button type="button" onclick="bukaModalKamus()" class="shrink-0 bg-[#1B2230] hover:bg-[#232B3A] border border-[#232B3A] text-[#E5C17B] text-[11px] font-bold px-3.5 py-2 rounded-xl transition">
+              Arti Istilah →
+            </button>
+          </div>
+
+          <!-- BENTO TOP ROW: PRICE FILTER + 3 METRIC CARDS -->
+          <section class="terminal-panel rounded-2xl p-4 space-y-3.5">
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <span class="text-[11px] font-semibold text-slate-400 shrink-0 mr-1">Filter Harga Saham:</span>
+              <button type="button" data-price-btn="0" onclick="setFilterHarga(0)"
+                class="price-preset-btn shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-extrabold bg-[#E5C17B] text-[#0B0E14] border border-[#E5C17B] transition">
+                Semua Harga
+              </button>
+              <button type="button" data-price-btn="200" onclick="setFilterHarga(200)"
+                class="price-preset-btn shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold bg-[#0B0E14] hover:bg-[#1B2230] text-[#E2E8F0] border border-[#232B3A] transition">
+                ≤ Rp 200
+              </button>
+              <button type="button" data-price-btn="500" onclick="setFilterHarga(500)"
+                class="price-preset-btn shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold bg-[#0B0E14] hover:bg-[#1B2230] text-[#E2E8F0] border border-[#232B3A] transition">
+                ≤ Rp 500
+              </button>
+              <button type="button" data-price-btn="1000" onclick="setFilterHarga(1000)"
+                class="price-preset-btn shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-semibold bg-[#0B0E14] hover:bg-[#1B2230] text-[#E2E8F0] border border-[#232B3A] transition">
+                ≤ Rp 1.000
+              </button>
+              <div class="relative shrink-0 w-36">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-mono text-slate-400">Rp</span>
+                <input id="input-max-harga-bpjs" type="number" min="50" step="10" placeholder="Maks harga..."
+                  oninput="onInputMaxHarga(this.value)"
+                  class="w-full bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl pl-8 pr-3 py-1.5 text-xs font-mono font-semibold text-white outline-none" />
+              </div>
+              <span id="label-aktif-harga-bpjs" class="shrink-0 px-3 py-1.5 rounded-xl bg-[#1B2230] border border-[#232B3A] text-[10px] font-mono font-semibold text-[#E2E8F0]">
+                Filter: Semua Harga
+              </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3">
+              <div class="bg-[#0B0E14] border border-[#232B3A] rounded-xl p-3.5">
+                <span class="text-[11px] font-medium text-slate-400 block">Lolos Pre-Open</span>
+                <div class="flex items-baseline justify-between mt-1">
+                  <span id="stat-valid" class="text-lg sm:text-2xl font-mono font-bold text-[#E5C17B] tabular-nums">0</span>
+                  <span id="stat-valid-sub" class="text-[10px] font-mono text-slate-400">IEP/IEV Radar</span>
+                </div>
+              </div>
+              <div class="bg-[#0B0E14] border border-[#232B3A] rounded-xl p-3.5">
+                <span class="text-[11px] font-medium text-slate-400 block">Dominasi HAKA</span>
+                <div class="flex items-baseline justify-between mt-1">
+                  <span id="stat-dom" class="text-lg sm:text-2xl font-mono font-bold text-white tabular-nums">0%</span>
+                  <span class="text-[10px] font-mono text-slate-400">Avg Top 3</span>
+                </div>
+              </div>
+              <div class="bg-[#0B0E14] border border-[#232B3A] rounded-xl p-3.5">
+                <span class="text-[11px] font-medium text-slate-400 block">Tanggal Scan</span>
+                <div class="flex items-baseline justify-between mt-1">
+                  <span id="label-eod" class="text-sm sm:text-lg font-mono font-bold text-white truncate tabular-nums">-</span>
+                  <span class="text-[10px] font-mono text-slate-400 hidden sm:inline">08:55–09:30</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="box-rekomendasi-bpjs" class="space-y-3"></section>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            <div class="xl:col-span-8 space-y-3.5">
+              <div class="flex items-end justify-between px-1">
+                <div>
+                  <h2 class="text-lg font-extrabold text-white tracking-tight">Pre-Open Radar & Morning Flow</h2>
+                  <p class="text-xs text-slate-400">Filter Relative Volume Pagi, Dominasi HAKA & Intraday Resistance</p>
+                </div>
+                <span id="count-reguler-bpjs" class="text-[11px] font-mono text-slate-400">0 emiten</span>
+              </div>
+              <div id="container-sinyal" class="space-y-3"></div>
+            </div>
+
+            <aside class="xl:col-span-4 xl:sticky xl:top-20 space-y-4">
+              <div class="terminal-panel rounded-2xl p-4 space-y-3.5">
+                <div>
+                  <span class="text-xs font-bold text-white block">Filter Mandiri Morning Flow</span>
+                  <span class="text-[11px] text-slate-400 leading-relaxed block mt-0.5">
+                    Ketuk baris emiten untuk membuka rasio volume pagi & aliran dana, atau ketuk <strong class="text-[#E5C17B]">Chart ⤢</strong> untuk memetakan <strong class="text-white">Area Pantau, Resistance & Batas Risiko (ATR)</strong>.
+                  </span>
+                </div>
+
+                <div class="pt-2 border-t border-[#232B3A] space-y-2.5">
+                  <div>
+                    <label class="text-[11px] font-semibold text-slate-400 block mb-1">Filter Klasifikasi Aliran Pagi</label>
+                    <select id="filter-status" onchange="renderKartu()" class="w-full bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl px-3 py-2 text-xs font-semibold text-[#E2E8F0] outline-none">
+                      <option value="ALL">Semua Emiten Terfilter</option>
+                      <option value="VALID BPJS">Lolos Verifikasi Pre-Open (IEP/IEV)</option>
+                      <option value="WATCHLIST PAGI">Radar Awal Sesi (08:55–09:01)</option>
+                      <option value="WATCHLIST">Pantauan Aliran Dana</option>
+                      <option value="AVOID">Anomali Gap / Overextended</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label class="text-[11px] font-semibold text-slate-400 block mb-1">Minimal Nilai Transaksi Harian</label>
+                    <select id="filter-bpjs-min-val" onchange="renderKartu()" class="w-full bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl px-3 py-2 text-xs font-semibold text-[#E2E8F0] outline-none">
+                      <option value="0">Semua Nilai Transaksi</option>
+                      <option value="1">≥ Rp 1 Miliar / hari</option>
+                      <option value="5">≥ Rp 5 Miliar / hari</option>
+                      <option value="20">≥ Rp 20 Miliar / hari</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="bg-[#0B0E14] border border-[#232B3A] rounded-xl p-3 space-y-1.5 text-[11px]">
+                  <span class="font-bold text-[#E5C17B] block">Parameter Penyaringan Morning Flow:</span>
+                  <p class="text-[#E2E8F0] leading-relaxed">• <strong class="text-white">Deteksi Pre-Opening (IEP/IEV):</strong> Menyaring lonjakan permintaan sesi pembukaan dan anomali akumulasi HAKA pada 15–30 menit pertama bursa buka.</p>
+                  <p class="text-[#E2E8F0] leading-relaxed">• <strong class="text-white">Auto-Log Evaluasi:</strong> Emiten yang menyentuh <strong class="text-[#10B981]">Resistance Terdekat</strong> atau <strong class="text-[#F43F5E]">Batas Risiko ATR</strong> otomatis dicatat ke <button type="button" onclick="gantiMenu('history')" class="text-[#E5C17B] font-semibold underline">Log Performa Filter</button>.</p>
+                </div>
+              </div>
+
+              <div class="terminal-panel rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-white">Ringkasan Makro</span>
+                  <span id="sidebar-risk-badge" class="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-lg bg-[#1B2230] text-[#E5C17B] border border-[#232B3A]">NORMAL</span>
+                </div>
+                <p id="sidebar-macro-headline" class="text-xs font-medium text-[#E2E8F0] leading-snug">Memuat kondisi pasar...</p>
+                <button type="button" onclick="gantiMenu('berita')" class="text-[11px] font-mono font-semibold text-[#E5C17B] hover:underline pt-1 inline-block">
+                  Berita & Indeks Global →
+                </button>
+              </div>
+
+              <div id="admin-sidebar-card" class="hidden terminal-panel rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-white">Telemetri Admin</span>
+                  <span class="text-[10px] font-mono text-[#E5C17B]">PRIVATE</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 font-mono text-[11]">
+                  <div class="bg-[#0B0E14] p-2.5 rounded-xl border border-[#232B3A]">
+                    <span class="text-slate-400 block text-[10px]">Sisa Index Alpha</span>
+                    <strong id="sidebar-ia-quota" class="text-white">5 / 5</strong>
+                  </div>
+                  <div class="bg-[#0B0E14] p-2.5 rounded-xl border border-[#232B3A]">
+                    <span class="text-slate-400 block text-[10px]">AI Calls</span>
+                    <strong id="sidebar-groq-calls" class="text-white">0 hari ini</strong>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" onclick="gantiMenu('admin')" class="w-full bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] text-[11px] font-extrabold py-2 rounded-xl transition">
+                    Admin Studio
+                  </button>
+                  <button type="button" onclick="bukaModalSettings()" class="w-full bg-[#1B2230] hover:bg-[#232B3A] border border-[#232B3A] text-[#E2E8F0] text-[11px] font-semibold py-2 rounded-xl transition">
+                    Izin & Durasi
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+
+        <!-- VIEW 1B: INTRADAY MOMENTUM -->
+        <div id="view-scalping" class="hidden space-y-5">
+          <div class="panduan-pemula-box terminal-panel rounded-2xl p-4 border-l-4 border-l-emerald-400 space-y-1">
+            <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-mono text-[10px] font-bold">CARA PAKAI INTRADAY MOMENTUM</span>
+            <p class="text-xs text-slate-200 leading-relaxed">
+              Cocok untuk memantau saham yang sedang <strong class="text-white">ramai ditransaksikan hari ini (09:00–15:50 WIB)</strong> dengan harga bertahan di atas rata-rata transaksi harian (<strong class="text-emerald-300">VWAP</strong>).
             </p>
           </div>
-          <!-- Accessible Toggle Switch -->
-          <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
-            <input type="checkbox" id="news-pause-toggle" onchange="toggleNewsPause()" class="sr-only peer">
-            <div class="w-12 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-slate-300 after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500 peer-checked:after:bg-slate-950"></div>
-          </label>
+
+          <div class="terminal-panel rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span id="scalp-live-dot" class="h-2.5 w-2.5 rounded-full bg-[#E5C17B] animate-ping"></span>
+                  <h2 class="text-base font-extrabold text-white">Intraday Momentum — Tape Scanner (09:00 – 15:50 WIB)</h2>
+                </div>
+                <p class="text-xs text-slate-400 mt-1">Penyaring likuiditas tinggi, frekuensi transaksi agresif, posisi harga di atas VWAP, & bid-offer imbalance</p>
+              </div>
+              <div class="sm:text-right flex sm:flex-col items-center sm:items-end justify-between gap-2">
+                <span id="scalp-session-badge" class="px-3 py-1 rounded-xl text-[10px] font-mono font-bold bg-[#231E14] text-[#E5C17B] border border-[#E5C17B]/40">MEMUAT STATUS...</span>
+                <span id="scalp-updated-wib" class="text-[11px] font-mono text-slate-400">Sinkronisasi otomatis...</span>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-[#232B3A] space-y-2.5">
+              <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <button type="button" data-price-btn="0" onclick="setFilterHarga(0)"
+                  class="price-preset-btn shrink-0 rounded-xl px-4 py-1.5 text-xs font-extrabold bg-[#E5C17B] text-[#0B0E14] border border-[#E5C17B] transition">
+                  Semua Harga
+                </button>
+                <button type="button" data-price-btn="200" onclick="setFilterHarga(200)"
+                  class="price-preset-btn shrink-0 rounded-xl px-4 py-1.5 text-xs font-semibold bg-[#0B0E14] hover:bg-[#1B2230] text-[#E2E8F0] border border-[#232B3A] transition">
+                  ≤ Rp 200
+                </button>
+                <button type="button" data-price-btn="500" onclick="setFilterHarga(500)"
+                  class="price-preset-btn shrink-0 rounded-xl px-4 py-1.5 text-xs font-semibold bg-[#0B0E14] hover:bg-[#1B2230] text-[#E2E8F0] border border-[#232B3A] transition">
+                  ≤ Rp 500
+                </button>
+                <button type="button" data-price-btn="1000" onclick="setFilterHarga(1000)"
+                  class="price-preset-btn shrink-0 rounded-xl px-4 py-1.5 text-xs font-semibold bg-[#0B0E14] hover:bg-[#1B2230] text-[#E2E8F0] border border-[#232B3A] transition">
+                  ≤ Rp 1.000
+                </button>
+                <div class="relative shrink-0 w-36">
+                  <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-slate-400">Rp</span>
+                  <input id="input-max-harga-scalp" type="number" min="50" step="10" placeholder="Maks harga..."
+                    oninput="onInputMaxHarga(this.value)"
+                    class="w-full bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl pl-8 pr-3 py-1.5 text-xs font-mono font-semibold text-white outline-none" />
+                </div>
+                <select id="filter-scalp-min-val" onchange="renderScalping()" class="shrink-0 bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl px-3.5 py-1.5 text-xs font-semibold text-[#E2E8F0] outline-none">
+                  <option value="0">Semua Nilai Transaksi</option>
+                  <option value="1">Min ≥ Rp 1 M</option>
+                  <option value="5">Min ≥ Rp 5 M</option>
+                  <option value="15">Min ≥ Rp 15 M</option>
+                </select>
+                <select id="filter-scalp-status" onchange="renderScalping()" class="shrink-0 bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl px-3.5 py-1.5 text-xs font-semibold text-[#E2E8F0] outline-none">
+                  <option value="ALL">Semua Klasifikasi</option>
+                  <option value="HOT BREAKOUT">Tape Surge (Lonjakan Ekstrem)</option>
+                  <option value="SCALP READY">Intra Ready (Di Atas VWAP)</option>
+                  <option value="MOMENTUM WATCH">Flow Watch</option>
+                </select>
+              </div>
+              <span id="label-aktif-harga-scalp" class="text-[10px] font-mono text-slate-400 block">Filter: Semua Harga</span>
+            </div>
+          </div>
+
+          <section id="box-rekomendasi-scalp" class="space-y-3"></section>
+
+          <div class="space-y-3">
+            <div class="flex items-end justify-between px-1">
+              <div>
+                <h3 class="text-base font-extrabold text-white">Tape Scanner Aktif</h3>
+                <p class="text-xs text-slate-400">Daftar Emiten Terfilter Berdasarkan Frekuensi Agresif, VWAP & Relative Volume</p>
+              </div>
+              <span id="count-reguler-scalp" class="text-[11px] font-mono text-slate-400">0 emiten</span>
+            </div>
+            <div id="container-scalping" class="space-y-3"></div>
+          </div>
         </div>
 
-        <!-- Session & Weekend Guard Info -->
-        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3 space-y-2 text-xs">
-          <div class="flex justify-between">
-            <span class="text-slate-400">Jam Kerja Otomatis:</span>
-            <span class="font-mono text-slate-200 font-semibold">08:00 – 22:00 WIB</span>
+        <!-- VIEW 1D: CATALYST & ACCUM -->
+        <div id="view-investment" class="hidden space-y-5">
+          <div class="panduan-pemula-box terminal-panel rounded-2xl p-4 border-l-4 border-l-sky-400 space-y-1">
+            <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 font-mono text-[10px] font-bold">CARA PAKAI CATALYST & ACCUM</span>
+            <p class="text-xs text-slate-200 leading-relaxed">
+              Cocok untuk pemantauan jangka menengah: menampilkan emiten yang sedang <strong class="text-white">dikumpulkan investor institusi / pengendali</strong> atau memiliki katalis fundamental seperti <strong class="text-sky-300">akuisisi, rights issue, dan kenaikan laba (EPS)</strong>.
+            </p>
           </div>
-          <div class="flex justify-between">
-            <span class="text-slate-400">Mode Akhir Pekan:</span>
-            <span class="font-mono text-sky-400 font-semibold">Auto BTCUSD (Sabtu–Minggu)</span>
-          </div>
-        </div>
-      </div>
 
-      <!-- STEP 3: KONEKSI API KEY & KEAMANAN -->
-      <div class="glass-card rounded-2xl p-5 space-y-3">
-        <div class="flex items-center justify-between">
-          <span class="px-2.5 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono text-[11px] font-bold">LANGKAH 3</span>
-          <span class="text-xs text-slate-400">Kunci Jembatan</span>
+          <div class="terminal-panel rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2.5 py-0.5 rounded-lg bg-[#231E14] border border-[#E5C17B]/40 text-[10px] font-mono font-bold text-[#E5C17B]">SMART MONEY & CATALYST RADAR</span>
+                  <span id="inv-tanggal-bursa" class="text-[11px] font-mono text-slate-400">Acuan EOD IDX: -</span>
+                </div>
+                <h2 class="text-base font-extrabold text-white mt-1.5">Catalyst & Accum — Deteksi Akumulasi Institusi & Aksi Korporasi</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Penyaringan objektif berdasarkan aksi korporasi (akuisisi, rights issue, pertumbuhan EPS) dikombinasikan dengan jejak akumulasi smart money, zona akumulasi historis, & batas risiko teknikal (ATR/Support).</p>
+              </div>
+              <span id="inv-regime-badge" class="self-start sm:self-center px-3 py-1 rounded-xl text-[10px] font-mono font-bold bg-[#1B2230] text-[#E5C17B] border border-[#232B3A] shrink-0">NORMAL</span>
+            </div>
+
+            <p id="inv-ringkasan-strategi" class="text-xs text-[#E2E8F0] leading-relaxed bg-[#0B0E14] p-3.5 rounded-xl border border-[#232B3A]">
+              Memuat ringkasan penyaringan katalis korporasi & akumulasi smart money...
+            </p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[#232B3A]">
+              <div>
+                <label class="text-[10px] font-mono uppercase text-slate-400 block mb-1">Filter Pilar Katalis Korporasi</label>
+                <select id="filter-inv-pilar" onchange="renderInvestment()" class="w-full bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl px-3 py-2 text-xs font-semibold text-[#E2E8F0] outline-none">
+                  <option value="ALL">Semua Pilar (4 Katalis)</option>
+                  <option value="INSIDER_SMART_MONEY">Insider & Smart Money (KSEI/IDX)</option>
+                  <option value="AKUISISI_BACKDOOR">Akuisisi / Backdoor / Pengendali</option>
+                  <option value="RIGHTS_ISSUE_INJEKSI_ASET">Rights Issue / Injeksi Aset</option>
+                  <option value="EPS_GROWTH_CATALYST">Pertumbuhan EPS Positif</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[10px] font-mono uppercase text-slate-400 block mb-1">Filter Skor Akumulasi</label>
+                <select id="filter-inv-status" onchange="renderInvestment()" class="w-full bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl px-3 py-2 text-xs font-semibold text-[#E2E8F0] outline-none">
+                  <option value="ALL">Semua Klasifikasi</option>
+                  <option value="HIGH CONVICTION">Strong Accumulation (Skor Tinggi)</option>
+                  <option value="ACCUMULATE WATCH">Accumulation Watch</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[10px] font-mono uppercase text-slate-400 block mb-1">Batas Harga Maksimal (Rp)</label>
+                <div class="flex items-center gap-2">
+                  <input id="input-max-harga-inv" type="number" min="50" step="10" placeholder="Contoh: 1000 (0 = semua)"
+                    oninput="onInputMaxHarga(this.value)"
+                    class="w-full bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl px-3 py-2 text-xs font-mono font-semibold text-white outline-none" />
+                  <button type="button" onclick="setFilterHarga(0)" class="bg-[#1B2230] hover:bg-[#232B3A] border border-[#232B3A] text-[#E2E8F0] text-[11px] font-semibold px-2.5 py-2 rounded-xl transition shrink-0">
+                    Reset
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+              <div>
+                <h3 class="text-base font-extrabold text-white">Daftar Emiten Catalyst & Accum (Terkunci Aktif)</h3>
+                <p class="text-xs text-slate-400">Ketuk baris emiten untuk melihat katalis korporasi, zona akumulasi historis, & batas risiko ATR</p>
+              </div>
+              <span id="count-investment-list" class="text-[11px] font-mono text-slate-400">0 emiten</span>
+            </div>
+            <div id="container-investment" class="space-y-3"></div>
+          </div>
+
+          <section id="box-katalis-korporasi" class="terminal-panel rounded-2xl p-4 sm:p-5 space-y-3"></section>
         </div>
+
+        <!-- VIEW 1C: LOG PERFORMA FILTER -->
+        <div id="view-history" class="hidden space-y-4">
+          <div class="terminal-panel rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-extrabold text-white">Log Performa Filter & Statistik Historis</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Pelacakan objektif hasil penyaringan Morning Flow, Intraday Momentum, dan Catalyst & Accum terhadap level resistance & batas risiko ATR.</p>
+              </div>
+              <div class="flex gap-3 text-xs font-mono bg-[#0B0E14] px-4 py-2.5 rounded-2xl border border-[#232B3A] shrink-0 tabular-nums">
+                <div><span class="text-slate-500 block text-[10px]">Total</span><strong id="hist-total" class="text-white">0</strong></div>
+                <div class="border-l border-[#232B3A] pl-3"><span class="text-slate-500 block text-[10px]">Res. Tercapai</span><strong id="hist-tp" class="text-[#10B981]">0</strong></div>
+                <div class="border-l border-[#232B3A] pl-3"><span class="text-slate-500 block text-[10px]">Batas Risiko</span><strong id="hist-sl" class="text-[#F43F5E]">0</strong></div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#232B3A]">
+              <div>
+                <label class="text-[10px] font-mono uppercase text-slate-400 block mb-1">Cari Emiten / Tanggal Scan</label>
+                <input id="search-history" type="text" placeholder="Contoh: BBCA atau 2026-12-05..." oninput="renderHistory()"
+                  class="w-full bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl px-3 py-2 text-xs font-mono text-white outline-none" />
+              </div>
+              <div>
+                <label class="text-[10px] font-mono uppercase text-slate-400 block mb-1">Filter Modul Screener</label>
+                <select id="filter-history-kategori" onchange="renderHistory()" class="w-full bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl px-3 py-2 text-xs font-semibold text-[#E2E8F0] outline-none">
+                  <option value="ALL">Semua Modul Screener</option>
+                  <option value="BPJS">Morning Flow (Pre-Open)</option>
+                  <option value="SCALPING">Intraday Momentum</option>
+                  <option value="INVESTMENT">Catalyst & Accum</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[10px] font-mono uppercase text-slate-400 block mb-1">Filter Status Evaluasi</label>
+                <select id="filter-history-status" onchange="renderHistory()" class="w-full bg-[#0B0E14] border border-[#232B3A] focus:border-[#E5C17B] rounded-xl px-3 py-2 text-xs font-semibold text-[#E2E8F0] outline-none">
+                  <option value="ALL">Semua Status Historis</option>
+                  <option value="TP">Menyentuh Resistance</option>
+                  <option value="SL">Menyentuh Batas Risiko</option>
+                  <option value="ACTIVE">Aktif Terpantau</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div id="container-history" class="space-y-3"></div>
+        </div>
+
+        <!-- VIEW 2: BERITA VALID & MAKRO GLOBAL -->
+        <div id="view-berita" class="hidden space-y-4">
+          <div class="terminal-panel rounded-2xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <h2 class="text-base font-extrabold text-white">Makro Global & Sentimen IHSG</h2>
+                <p class="text-xs text-slate-400">Pemantauan sentimen pasar global & domestik</p>
+              </div>
+              <span id="news-regime-badge" class="px-3 py-1 rounded-xl text-[11px] font-mono font-bold bg-[#231E14] text-[#E5C17B] border border-[#E5C17B]/40">NORMAL</span>
+            </div>
+            <p id="news-headline-utama" class="text-sm font-bold text-white leading-snug">Memuat ringkasan makro...</p>
+            <p id="news-ringkasan-makro" class="text-xs text-[#E2E8F0] leading-relaxed bg-[#0B0E14] p-3.5 rounded-xl border border-[#232B3A]">-</p>
+          </div>
+
+          <div id="container-berita" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- VIEW 4: TRANSPARANSI SCREENING -->
+        <div id="view-funnel" class="hidden space-y-4">
+          <div class="terminal-panel rounded-2xl p-4 sm:p-5 space-y-2">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-extrabold text-white">Metodologi Penyaringan Kuantitatif (15 → 5)</h2>
+              <span class="text-[10px] font-mono px-2.5 py-0.5 rounded-lg bg-[#231E14] text-[#E5C17B] border border-[#E5C17B]/40">QUANTITATIVE FILTER</span>
+            </div>
+            <p id="ai-funnel-reason" class="text-xs text-[#E2E8F0] leading-relaxed bg-[#0B0E14] p-3.5 rounded-xl border border-[#232B3A]">
+              Memuat ringkasan seleksi kuantitatif...
+            </p>
+          </div>
+
+          <div class="terminal-panel rounded-2xl overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-[#232B3A]">
+              <h3 class="text-sm font-bold text-white">15 Saham Likuid Hasil Penyaringan Pasar</h3>
+              <p class="text-[11px] text-slate-400">Daftar emiten likuid sebelum pendalaman data aliran dana institusional</p>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-[#0B0E14] text-slate-400 font-mono text-[10px] uppercase border-b border-[#232B3A]">
+                  <tr>
+                    <th class="py-3 px-4">Emiten</th>
+                    <th class="py-3 px-4">Close</th>
+                    <th class="py-3 px-4">Perubahan</th>
+                    <th class="py-3 px-4">Nilai Transaksi</th>
+                    <th class="py-3 px-4">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="tabel-funnel" class="divide-y divide-[#232B3A] font-mono tabular-nums"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW 5: ADMIN STUDIO -->
+        <div id="view-admin" class="hidden space-y-5">
+          <section class="terminal-panel rounded-2xl p-4 sm:p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-3.5">
+                <div class="h-12 w-12 shrink-0 rounded-2xl bg-[#0B0E14] border border-[#E5C17B]/45 overflow-hidden flex items-center justify-center">
+                  <img src="./1796396306465.jpg"
+                       onerror="window.renderCfLogoFallback(this)"
+                       alt="CypherFlow — STAR GROUP"
+                       class="h-full w-full object-cover" />
+                </div>
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-brand text-xl font-bold text-white">CypherFlow</span>
+                    <span class="px-2.5 py-0.5 rounded-lg bg-[#1B2230] border border-[#232B3A] text-[10px] font-mono font-bold text-[#E2E8F0]">ADMIN OWNER</span>
+                  </div>
+                  <p class="text-sm font-extrabold tracking-wide text-[#E5C17B] mt-0.5">ADMIN STUDIO</p>
+                </div>
+              </div>
+              <div class="sm:text-right flex sm:flex-col items-start sm:items-end justify-between gap-1.5">
+                <span class="text-xs font-extrabold tracking-widest text-white uppercase">STAR GROUP</span>
+                <span id="admin-last-update-label" class="text-[11px] font-mono text-slate-400">Status update: -</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="space-y-3">
+            <h3 class="text-xs font-mono font-bold uppercase tracking-widest text-slate-400 px-1">STATUS KESEHATAN SISTEM</h3>
+            <div id="admin-health-cards" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5"></div>
+            <div id="admin-siaran-card"></div>
+          </section>
+
+          <section class="space-y-3">
+            <div class="flex items-center justify-between px-1 flex-wrap gap-2">
+              <h3 class="text-xs font-mono font-bold uppercase tracking-widest text-slate-400">PERSETUJUAN AKSES & MASA AKTIF USER</h3>
+              <span class="text-[10px] font-mono text-slate-400">Admin WA: 0895-3178-9261</span>
+            </div>
+            <div id="admin-studio-users-list" class="space-y-2.5"></div>
+          </section>
+
+          <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div id="admin-bpjs-transparency" class="terminal-panel rounded-2xl p-4 sm:p-5 space-y-3.5"></div>
+            <div id="admin-scalp-news-transparency" class="terminal-panel rounded-2xl p-4 sm:p-5 space-y-3.5"></div>
+          </section>
+
+          <section class="terminal-panel rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-[#232B3A] pb-3.5">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-sm font-bold text-white">Log Error & Peringatan Sistem</h3>
+                  <span id="admin-error-total-pill" class="px-2.5 py-0.5 rounded-lg bg-[#1B2230] border border-[#232B3A] text-[10px] font-mono font-bold text-[#E2E8F0]">0 catatan</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-0.5">Kegagalan API, endpoint IDX, limit AI, atau sinkronisasi Firebase.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <select id="filter-admin-error-level" onchange="renderAdminMonitor()" class="bg-[#0B0E14] border border-[#232B3A] rounded-xl px-3 py-2 text-xs font-semibold text-[#E2E8F0] outline-none">
+                  <option value="ALL">Semua Level</option>
+                  <option value="ERROR">Hanya ERROR</option>
+                  <option value="WARNING">Hanya WARNING</option>
+                </select>
+                <button type="button" onclick="bersihkanLogErrorAdmin()" class="bg-[#F43F5E]/15 hover:bg-[#F43F5E]/25 border border-[#F43F5E]/40 text-rose-300 text-xs font-semibold px-3 py-2 rounded-xl transition">
+                  Bersihkan Log
+                </button>
+              </div>
+            </div>
+
+            <div id="admin-error-list" class="space-y-2.5"></div>
+          </section>
+        </div>
+
+        <!-- PWA DOWNLOAD SECTION -->
+        <section id="pwa-download-section" class="pwa-install-only terminal-panel rounded-2xl p-4 sm:p-5">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="space-y-2 max-w-2xl">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2.5 py-0.5 rounded-lg bg-[#231E14] text-[#E5C17B] border border-[#E5C17B]/40 text-[10px] font-mono font-bold uppercase tracking-wider">
+                  PWA TERMINAL
+                </span>
+                <span class="px-2.5 py-0.5 rounded-lg bg-[#1B2230] text-slate-400 border border-[#232B3A] text-[10px] font-mono">
+                  WEB APP INSTALLER
+                </span>
+              </div>
+
+              <h2 class="text-sm sm:text-base font-bold text-white">
+                Pasang Aplikasi Mobile — CypherFlow (STAR GROUP)
+              </h2>
+
+              <p class="text-xs text-[#E2E8F0] leading-relaxed">
+                Tambahkan <strong class="text-white">CypherFlow — STAR GROUP</strong> ke layar utama HP Android maupun iPhone untuk akses cepat dan tampilan layar penuh.
+              </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0 lg:w-60">
+              <button type="button" onclick="triggerInstallPWA()" class="w-full inline-flex items-center justify-center gap-2 bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] font-extrabold text-xs px-4 py-3 rounded-xl transition active:scale-95">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" />
+                </svg>
+                Pasang Aplikasi
+              </button>
+              <button type="button" onclick="bukaModalInstall()" class="w-full bg-[#1B2230] hover:bg-[#232B3A] border border-[#232B3A] text-[#E2E8F0] font-semibold text-xs px-4 py-2.5 rounded-xl transition">
+                Cara Pasang Android & iOS
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- STATIC LEGAL DISCLAIMER SECTION (OJK-SAFE) -->
+        <section id="disclaimer-box" class="terminal-panel rounded-2xl p-4 sm:p-5 space-y-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="px-2.5 py-0.5 rounded-lg bg-[#1B2230] text-[#E5C17B] border border-[#E5C17B]/40 text-[10px] font-mono font-bold uppercase tracking-wider">
+              DISCLAIMER & KEPATUHAN REGULASI • STAR GROUP
+            </span>
+            <span class="text-[11px] font-mono text-slate-400">Automated Quantitative Stock Screener</span>
+          </div>
+          <p class="text-xs text-[#E2E8F0] leading-relaxed">
+            <strong class="text-white">CypherFlow</strong> yang dikembangkan oleh <strong class="text-white">STAR GROUP</strong> adalah <strong class="text-[#E5C17B]">perangkat lunak penyaring dan pemantau data pasar modal (Stock Screener)</strong>, <strong class="text-white">bukan Penasihat Investasi berizin OJK</strong>. Seluruh indikator aliran dana, <em>Area Pantau</em>, <em>Resistance Terdekat</em>, dan <em>Batas Risiko (ATR)</em> disajikan secara objektif sebagai alat bantu riset mandiri, bukan ajakan membeli atau menjual efek tertentu. Keputusan investasi maupun transaksi sepenuhnya menjadi tanggung jawab pengguna.
+          </p>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0B0E14]/95 backdrop-blur-md border-t border-[#232B3A] flex items-center justify-around px-1">
+      <button type="button" onclick="gantiMenu('scalping')" id="bnav-scalping" class="bnav-item relative flex flex-col items-center gap-0.5 px-2.5 py-2 text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2a10 10 0 1010 10A10 10 0 0012 2zm3.5 6.5l-2.1 5.2-5.2 2.1 2.1-5.2 5.2-2.1z"/></svg>
+        <span class="text-[10px] font-medium">Momentum</span>
+      </button>
+      <button type="button" onclick="gantiMenu('sinyal')" id="bnav-sinyal" class="bnav-item relative flex flex-col items-center gap-0.5 px-2.5 py-2 text-[#E5C17B]">
+        <span class="bnav-indicator absolute top-0 inset-x-2 h-0.5 bg-[#E5C17B] rounded-full"></span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        <span class="text-[10px] font-bold">Morning</span>
+      </button>
+      <button type="button" onclick="gantiMenu('investment')" id="bnav-investment" class="bnav-item relative flex flex-col items-center gap-0.5 px-2.5 py-2 text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+        <span class="text-[10px] font-medium">Catalyst</span>
+      </button>
+      <button type="button" onclick="gantiMenu('history')" id="bnav-history" class="bnav-item relative flex flex-col items-center gap-0.5 px-2.5 py-2 text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span class="text-[10px] font-medium">Log</span>
+      </button>
+      <button type="button" onclick="gantiMenu('berita')" id="bnav-berita" class="bnav-item relative flex flex-col items-center gap-0.5 px-2.5 py-2 text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
+        <span class="text-[10px] font-medium">Makro</span>
+      </button>
+    </nav>
+
+    <!-- Corporate Footer -->
+    <footer class="border-t border-[#1E2634] bg-[#0F141D] mt-auto">
+      <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
         <div>
-          <h3 class="text-sm font-bold text-white">Kunci API &amp; Sinkronisasi EA</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Menghubungkan dashboard web ini dengan MetaTrader 5 kamu.</p>
+          <p class="text-xs font-bold text-white">CypherFlow — STAR GROUP</p>
+          <p class="text-[11px] text-slate-400">Institutional Equity Order Flow Screener, Tape Scanner & Smart Money Radar</p>
         </div>
-        <div class="flex gap-2">
-          <input id="api-key-input" type="password" placeholder="Masukkan API Key..." class="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs font-mono text-slate-200 cyan-ring" />
-          <button onclick="syncControl('apiKey')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white transition">
-            Simpan
-          </button>
+        <div class="flex flex-wrap items-center justify-center sm:justify-end gap-2.5 text-[11px] text-slate-400">
+          <span id="user-expiry-badge" class="hidden px-2.5 py-0.5 rounded-lg bg-[#231E14] border border-[#E5C17B]/40 text-[10px] font-mono font-bold text-[#E5C17B]"></span>
+          <span id="logged-user-label" class="font-mono text-[#E2E8F0]"></span>
+          <button type="button" onclick="hubungiAdminWA('bantuan')" class="text-[#E5C17B] hover:underline font-semibold">Admin WA</button>
+          <button type="button" onclick="logoutGoogle()" class="text-[#F43F5E] hover:underline font-semibold">Keluar</button>
         </div>
       </div>
-
-    </aside>
-  </main>
-
-  <!-- TOAST NOTIFICATION -->
-  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-900 border border-sky-500/40 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs font-medium">
-    <span class="w-2 h-2 rounded-full bg-sky-400"></span>
-    <span id="toast-msg">Perubahan berhasil dikirim ke robot!</span>
+    </footer>
   </div>
 
-  <!-- MODAL: PANDUAN 1 MENIT UNTUK PEMULA -->
-  <div id="guide-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-    <div class="glass-card max-w-2xl w-full rounded-2xl p-6 space-y-5 border border-sky-500/30 max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <div>
-          <span class="text-[11px] font-mono text-sky-400 uppercase tracking-wider">Panduan Cepat CF Quant</span>
-          <h2 class="text-lg font-bold text-white">Paham Cara Kerja Robot dalam 1 Menit</h2>
+  <!-- Modal Panduan Download / Install PWA -->
+  <div id="modal-install-pwa" class="pwa-install-only hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#131822] border border-[#232B3A] rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl animate-card">
+      <div class="flex justify-between items-center border-b border-[#232B3A] pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="h-9 w-9 shrink-0 rounded-xl bg-[#0B0E14] border border-[#E5C17B]/45 overflow-hidden flex items-center justify-center">
+            <img src="./1796396306465.jpg"
+                 onerror="window.renderCfLogoFallback(this)"
+                 alt="CypherFlow — STAR GROUP"
+                 class="h-full w-full object-cover" />
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-white">Pasang Aplikasi — CypherFlow</h3>
+            <p class="text-[11px] text-slate-400">STAR GROUP • Progressive Web App (PWA)</p>
+          </div>
         </div>
-        <button onclick="closeGuideModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center font-bold">✕</button>
+        <button type="button" onclick="tutupModalInstall()" class="text-slate-400 hover:text-white text-sm font-bold px-2">✕</button>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs leading-relaxed">
-        <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
-          <div class="font-bold text-sky-400 text-sm">1. Apa yang Dilakukan Robot Ini?</div>
-          <p class="text-slate-300">Robot memantau harga Emas (XAUUSD) di hari kerja dan Bitcoin (BTCUSD) di akhir pekan secara otomatis pada jam aktif <strong>08:00–22:00 WIB</strong>, lalu membuka posisi hanya saat arah tren dan area pantulan sudah selaras.</p>
+      <div class="space-y-3 text-xs">
+        <div id="modal-direct-install-box" class="hidden bg-[#1B2230] border border-[#E5C17B]/40 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <span class="text-xs font-bold text-white block">Install 1-Klik Tersedia</span>
+            <span class="text-[11px] text-slate-400">Tekan tombol di samping untuk memasang ke layar utama.</span>
+          </div>
+          <button type="button" onclick="jalankanNativePrompt()" class="shrink-0 bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] text-xs font-extrabold px-3.5 py-2 rounded-xl transition active:scale-95">
+            Install Sekarang
+          </button>
         </div>
-        <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
-          <div class="font-bold text-emerald-400 text-sm">2. Kenapa Robot Kadang Diam Saja?</div>
-          <p class="text-slate-300">Jika harga sedang datar (*sideways*) atau terlalu dekat dengan batas atas (*Resistance*), robot sengaja menahan diri. Tidak masuk posisi saat pasar rawan adalah cara utama melindungi saldo.</p>
-        </div>
-        <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
-          <div class="font-bold text-amber-400 text-sm">3. Apa Itu Lot &amp; Smart Pyramid?</div>
-          <p class="text-slate-300"><strong>Lot</strong> adalah ukuran transaksi (mulai dari <code>0.01</code> yang paling aman). <strong>Smart Pyramid</strong> artinya robot masuk bertahap (Layer 1, 2, 3) saat arah sudah terbukti benar, bukan langsung mempertaruhkan seluruh modal di awal.</p>
-        </div>
-        <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
-          <div class="font-bold text-rose-400 text-sm">4. Kapan Harus Menekan News Pause?</div>
-          <p class="text-slate-300">Nyalakan <strong>Rem Berita (News Pause)</strong> 15 menit sebelum berita ekonomi besar Amerika rilis agar robot tidak terkena lonjakan harga ekstrem secara tiba-tiba.</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 space-y-1.5">
+            <span class="text-[11px] font-bold text-[#E5C17B] block">1. Android (Chrome)</span>
+            <ol class="list-decimal list-inside text-[11px] text-[#E2E8F0] space-y-1 leading-relaxed">
+              <li>Buka halaman ini di <strong class="text-white">Google Chrome</strong>.</li>
+              <li>Ketuk ikon <strong class="text-white">titik tiga (⋮)</strong> di kanan atas.</li>
+              <li>Pilih <strong class="text-white">Install app</strong> atau <strong class="text-white">Add to Home screen</strong>.</li>
+            </ol>
+          </div>
+
+          <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 space-y-1.5">
+            <span class="text-[11px] font-bold text-[#E5C17B] block">2. iPhone (Safari)</span>
+            <ol class="list-decimal list-inside text-[11px] text-[#E2E8F0] space-y-1 leading-relaxed">
+              <li>Buka halaman ini di <strong class="text-white">Safari</strong>.</li>
+              <li>Ketuk ikon <strong class="text-white">Share</strong> (kotak panah atas).</li>
+              <li>Pilih <strong class="text-white">Add to Home Screen</strong> lalu ketuk <strong class="text-white">Add</strong>.</li>
+            </ol>
+          </div>
         </div>
       </div>
 
-      <div class="flex justify-end pt-2">
-        <button onclick="closeGuideModal()" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition">
-          Mengerti, Kembali ke Dashboard
-        </button>
+      <div class="flex justify-end gap-2 pt-2 border-t border-[#232B3A]">
+        <button type="button" onclick="tutupModalInstall()" class="bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] px-5 py-2 rounded-xl text-xs font-extrabold">Mengerti</button>
       </div>
     </div>
   </div>
 
+  <!-- Modal Pengaturan & Kontrol Admin -->
+  <div id="modal-settings" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#131822] border border-[#232B3A] rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center border-b border-[#232B3A] pb-3">
+        <div>
+          <h3 class="text-sm font-bold text-white">Pengaturan Terminal</h3>
+          <p class="text-[11px] text-slate-400">CypherFlow — STAR GROUP</p>
+        </div>
+        <button type="button" onclick="tutupModalSettings()" class="text-slate-400 hover:text-white text-sm font-bold px-2">✕</button>
+      </div>
+
+      <div class="space-y-3.5 text-xs">
+        <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 space-y-1.5">
+          <span class="text-[11px] font-bold text-[#E5C17B] block">Status Perangkat Lunak STAR GROUP</span>
+          <p class="text-[11px] text-[#E2E8F0] leading-relaxed">
+            CypherFlow adalah perangkat lunak penyaring data pasar modal (Stock Screener) untuk analisa aliran dana, volume, dan katalis. Bukan Penasihat Investasi berizin OJK.
+          </p>
+        </div>
+
+        <div id="admin-only-modal-panel" class="hidden space-y-3.5 pt-2 border-t border-[#232B3A]">
+          <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 space-y-2">
+            <span class="text-[11px] font-bold text-white block">Kuota API & Telemetry (Admin Only)</span>
+            <div class="grid grid-cols-2 gap-2 font-mono text-[11]">
+              <div class="bg-[#131822] p-2.5 rounded-xl border border-[#232B3A]">
+                <span class="text-slate-400 block text-[10px]">Sisa Index Alpha</span>
+                <strong id="meta-ia-quota" class="text-white">Tersisa 5 / 5</strong>
+              </div>
+              <div class="bg-[#131822] p-2.5 rounded-xl border border-[#232B3A]">
+                <span class="text-slate-400 block text-[10px]">AI Calls</span>
+                <strong id="meta-groq-calls" class="text-white">0 panggilan</strong>
+              </div>
+            </div>
+            <p id="meta-sync-info" class="text-[10px] text-slate-400 font-mono">Update data terakhir: -</p>
+          </div>
+
+          <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] font-bold text-white">Perizinan & Masa Aktif Akun</span>
+              <span class="text-[10px] font-mono text-slate-400">WA: 0895-3178-9261</span>
+            </div>
+            <div id="admin-users-list" class="space-y-2 max-h-64 overflow-y-auto"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-[#232B3A]">
+        <button type="button" onclick="tutupModalSettings()" class="bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] px-5 py-2 rounded-xl text-xs font-extrabold">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Interaktif Chart -->
+  <div id="modal-signal-chart" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-[#131822] border border-[#232B3A] rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-4 shadow-2xl animate-card">
+      <div class="flex items-start justify-between gap-3 border-b border-[#232B3A] pb-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 id="chart-modal-ticker" class="text-lg sm:text-xl font-extrabold font-mono text-[#E2E8F0]">IDX:----</h3>
+            <span id="chart-modal-badge" class="px-2.5 py-0.5 rounded-lg bg-[#E5C17B] text-[#0B0E14] text-[10px] font-mono font-extrabold">FLOW</span>
+          </div>
+          <p id="chart-modal-subtitle" class="text-xs text-slate-400 mt-0.5">Pemetaan Level Teknikal: Area Pantau, Resistance Terdekat, & Batas Risiko (ATR)</p>
+        </div>
+        <button type="button" onclick="tutupModalChart()" class="bg-[#0B0E14] hover:bg-[#1B2230] border border-[#232B3A] text-[#E2E8F0] hover:text-white rounded-xl w-8 h-8 flex items-center justify-center text-sm font-bold shrink-0">✕</button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-xs font-mono tabular-nums">
+        <div class="bg-[#231E14] border border-[#E5C17B]/45 rounded-2xl p-2.5">
+          <span class="text-[10px] text-slate-300 uppercase block">Resistance Terdekat</span>
+          <strong id="chart-modal-tp" class="text-[#E5C17B] text-sm sm:text-base font-extrabold block mt-0.5">Rp 0</strong>
+          <span class="panduan-pemula-box text-[9px] font-sans text-slate-400 block mt-0.5">Batas atap harga terdekat</span>
+        </div>
+        <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-2.5">
+          <span class="text-[10px] text-slate-400 uppercase block">Area Pantau</span>
+          <strong id="chart-modal-entry" class="text-white text-sm sm:text-base font-extrabold block mt-0.5">Rp 0</strong>
+          <span class="panduan-pemula-box text-[9px] font-sans text-slate-400 block mt-0.5">Titik acuan evaluasi</span>
+        </div>
+        <div class="bg-[#27151B] border border-[#F43F5E]/40 rounded-2xl p-2.5">
+          <span class="text-[10px] text-slate-300 uppercase block">Batas Risiko (ATR)</span>
+          <strong id="chart-modal-sl" class="text-[#F43F5E] text-sm sm:text-base font-extrabold block mt-0.5">Rp 0</strong>
+          <span class="panduan-pemula-box text-[9px] font-sans text-slate-400 block mt-0.5">Batas bawah pengaman</span>
+        </div>
+      </div>
+
+      <div class="bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-2.5 sm:p-3 space-y-2">
+        <div class="flex items-center justify-between px-1 text-[10px] font-mono text-slate-400 flex-wrap gap-2">
+          <div class="flex items-center gap-3">
+            <span class="text-[#E5C17B]">--- Resistance</span>
+            <span class="text-[#E2E8F0]">── Area Pantau</span>
+            <span class="text-[#F43F5E]">--- Batas Risiko ATR</span>
+          </div>
+          <span>Live 09:00–15:50 WIB • Geser / Zoom</span>
+        </div>
+        <div id="tv-lightweight-container" class="w-full h-64 sm:h-72 rounded-xl overflow-hidden"></div>
+      </div>
+
+      <p id="chart-modal-reason" class="text-xs text-[#E2E8F0] bg-[#0B0E14] border border-[#232B3A] rounded-2xl p-3.5 leading-relaxed">-</p>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#232B3A] text-xs font-mono">
+        <button id="chart-modal-copy-btn" type="button" class="bg-[#E5C17B] hover:bg-[#F0D194] text-[#0B0E14] font-extrabold px-4 py-2 rounded-xl transition active:scale-95">
+          Salin Data Screener
+        </button>
+        <a id="chart-modal-tv-link" href="#" target="_blank" rel="noopener" class="bg-[#1B2230] hover:bg-[#232B3A] border border-[#232B3A] text-[#E2E8F0] px-3.5 py-2 rounded-xl transition">
+          Buka TradingView Web ↗
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase Project Configuration (PRESERVED EXACTLY) -->
   <script>
-    // =========================================================================
-    // 1. KONFIGURASI FIREBASE (Isi dengan firebaseConfig project kamu)
-    // =========================================================================
-    const USER_UID = "A1FFrPBx56ef7n4nC39BcihUxNi2";
-    const firebaseConfig = {
-      apiKey: "", // <-- Tempel apiKey Firebase kamu di sini
-      authDomain: "",
-      databaseURL: "", // <-- Tempel databaseURL Firebase kamu di sini
-      projectId: "",
-      storageBucket: "",
-      messagingSenderId: "",
-      appId: ""
+    window.FIREBASE_WEB_API_KEY = window.FIREBASE_WEB_API_KEY || "AIzaSyDDw7xqwVZmCO6n_2Cw1pkYt8mg6o10ZNQ";
+    window.FIREBASE_CONFIG = {
+      apiKey: window.FIREBASE_WEB_API_KEY,
+      authDomain: "cypherflow-42230.firebaseapp.com",
+      databaseURL: "https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "cypherflow-42230",
+      storageBucket: "cypherflow-42230.firebasestorage.app",
+      messagingSenderId: "427448161070",
+      appId: "1:427448161070:web:0824f2c5ee9759ec1e20bf",
+      measurementId: "G-72LCMHX2YS"
     };
+  </script>
 
-    let db = null;
-    let isFirebaseConnected = false;
+  <!-- Beginner Guide & Kamus Modal Helpers -->
+  <script>
+    window.__panduanPemulaAktif = true;
+    window.togglePanduanPemula = function () {
+      window.__panduanPemulaAktif = !window.__panduanPemulaAktif;
+      var boxes = document.querySelectorAll('.panduan-pemula-box');
+      boxes.forEach(function (el) {
+        if (window.__panduanPemulaAktif) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      });
+      var lbl = document.getElementById('label-toggle-panduan');
+      if (lbl) lbl.textContent = window.__panduanPemulaAktif ? 'Panduan Awam: ON' : 'Panduan Awam: OFF';
+    };
+    window.bukaModalKamus = function () {
+      var m = document.getElementById('modal-kamus-awam');
+      if (m) m.classList.remove('hidden');
+    };
+    window.tutupModalKamus = function () {
+      var m = document.getElementById('modal-kamus-awam');
+      if (m) m.classList.add('hidden');
+    };
+  </script>
 
-    if (firebaseConfig.apiKey && firebaseConfig.databaseURL) {
-      try {
-        firebase.initializeApp(firebaseConfig);
-        db = firebase.database();
-        isFirebaseConnected = true;
-        document.getElementById('fb-indicator-dot').className = 'w-3 h-3 rounded-full bg-emerald-400 animate-pulse';
-        document.getElementById('fb-status-title').textContent = 'Terhubung ke Firebase Live';
-        document.getElementById('fb-status-desc').textContent = 'Sinkronisasi dua arah dengan MT5 aktif';
+  <!-- Application Scripts (PRESERVED EXACTLY) -->
+  <script src="./app.js?v=20261205_v11" onerror="window.__scriptLoadErrors.push('app.js')"></script>
+  <script src="./bpjs.js?v=20261205_v11" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
+  <script src="./scalping.js?v=20261205_v11" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
+  <script src="./investment.js?v=20261205_v11" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
 
-        // Listen to live telemetry from /users/A1FFrPBx56ef7n4nC39BcihUxNi2
-        db.ref('/users/' + USER_UID).on('value', (snapshot) => {
-          const data = snapshot.val();
-          if (!data) return;
-          if (data.lot !== undefined) {
-            document.getElementById('lot-input').value = data.lot;
-            updateLotRisk();
+  <!-- Boot Watchdog, Auth Fast-Path & Anti-Stuck Recovery Layer -->
+  <script>
+    (function () {
+      var TERMS_KEY = 'cypherflow_terms_accepted_v1';
+      var bootLoaderEl = document.getElementById('boot-loader');
+      var authGateEl = document.getElementById('auth-gate');
+      var mainAppEl = document.getElementById('main-app');
+      var statusTextEl = document.getElementById('boot-status-text');
+      var errorDetailEl = document.getElementById('boot-error-detail');
+      var recoveryBoxEl = document.getElementById('boot-recovery-box');
+      var authTimeoutNoticeEl = document.getElementById('auth-timeout-notice');
+      var authTimeoutTextEl = document.getElementById('auth-timeout-text');
+
+      window.tampilkanTermsJikaBelum = function () {
+        try {
+          if (!localStorage.getItem(TERMS_KEY)) {
+            var modal = document.getElementById('modal-terms-disclaimer');
+            if (modal) modal.classList.remove('hidden');
           }
-          if (data.newsPause !== undefined) {
-            document.getElementById('news-pause-toggle').checked = Boolean(data.newsPause);
-            updateNarratorState();
-          }
-          if (data.apiKey !== undefined) {
-            document.getElementById('api-key-input').value = data.apiKey;
-          }
-        });
-      } catch (err) {
-        console.warn("Firebase init skipped:", err.message);
-      }
-    }
-
-    // =========================================================================
-    // 2. STATE & KONTROL INTERAKTIF
-    // =========================================================================
-    let beginnerMode = true;
-    let currentSymbol = new Date().getDay() === 0 || new Date().getDay() === 6 ? 'BTCUSD' : 'XAUUSD';
-
-    function showToast(message) {
-      const toast = document.getElementById('toast');
-      document.getElementById('toast-msg').textContent = message;
-      toast.classList.remove('translate-y-20', 'opacity-0');
-      setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 3000);
-    }
-
-    function toggleBeginnerMode() {
-      beginnerMode = !beginnerMode;
-      const label = document.getElementById('beginner-toggle-label');
-      const hints = document.querySelectorAll('.beginner-hint');
-      label.textContent = beginnerMode ? 'Mode Pemula: ON' : 'Mode Pemula: OFF';
-      hints.forEach(el => el.style.display = beginnerMode ? 'grid' : 'none');
-      showToast(beginnerMode ? 'Mode Pemula aktif: Penjelasan visual ditampilkan.' : 'Mode Pro aktif: Tampilan ringkas.');
-    }
-
-    function openGuideModal() {
-      const m = document.getElementById('guide-modal');
-      m.classList.remove('hidden');
-      m.classList.add('flex');
-    }
-
-    function closeGuideModal() {
-      const m = document.getElementById('guide-modal');
-      m.classList.add('hidden');
-      m.classList.remove('flex');
-    }
-
-    function adjustLot(delta) {
-      const input = document.getElementById('lot-input');
-      let val = parseFloat(input.value || 0.01) + delta;
-      if (val < 0.01) val = 0.01;
-      input.value = val.toFixed(2);
-      updateLotRisk();
-    }
-
-    function setLot(val) {
-      document.getElementById('lot-input').value = val.toFixed(2);
-      updateLotRisk();
-    }
-
-    function updateLotRisk() {
-      const lot = parseFloat(document.getElementById('lot-input').value || 0.01);
-      const riskUsd = (lot * 1000).toFixed(2);
-      const badge = document.getElementById('risk-estimate-label');
-      let category = 'Aman';
-      let colorClass = 'text-emerald-400';
-      if (lot > 0.04) {
-        category = 'Tinggi';
-        colorClass = 'text-amber-400';
-      } else if (lot > 0.02) {
-        category = 'Sedang';
-        colorClass = 'text-sky-400';
-      }
-      badge.className = `font-mono font-bold ${colorClass}`;
-      badge.textContent = `± $${riskUsd} (${category})`;
-    }
-
-    function toggleNewsPause() {
-      updateNarratorState();
-      syncControl('newsPause');
-    }
-
-    function updateNarratorState() {
-      const isPaused = document.getElementById('news-pause-toggle').checked;
-      const card = document.getElementById('narrator-card');
-      const badge = document.getElementById('status-badge');
-      const headline = document.getElementById('narrator-headline');
-      const subtext = document.getElementById('narrator-subtext');
-
-      if (isPaused) {
-        card.className = 'glass-card rounded-2xl p-4 sm:p-5 border-l-4 border-l-amber-400 flex flex-col sm:flex-row sm:items-center justify-between gap-4';
-        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30';
-        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Rem Berita Aktif (Standby)';
-        headline.textContent = `Robot Ditahan Sementara (${currentSymbol}) — Tidak ada posisi baru yang dibuka.`;
-        subtext.textContent = 'Mode News Pause sedang aktif. Robot akan tetap menjaga posisi yang sudah berjalan, namun menahan entry baru sampai kamu mematikan saklar ini.';
-      } else {
-        card.className = 'glass-card rounded-2xl p-4 sm:p-5 border-l-4 border-l-emerald-400 flex flex-col sm:flex-row sm:items-center justify-between gap-4';
-        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
-        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> Robot Aktif Memantau';
-        headline.textContent = `Tren ${currentSymbol} sedang NAIK — Robot menunggu harga menyentuh lantai aman (Support) untuk membuka posisi Buy.`;
-        subtext.textContent = 'Sistem tidak asal masuk posisi. Robot memastikan ketiga garis tren (Triple EMA) sejajar dan harga tidak menabrak batas atas (Resistance).';
-      }
-    }
-
-    function syncControl(field) {
-      const payload = {};
-      if (field === 'lot') {
-        payload.lot = parseFloat(document.getElementById('lot-input').value || 0.01);
-      } else if (field === 'newsPause') {
-        payload.newsPause = document.getElementById('news-pause-toggle').checked;
-      } else if (field === 'apiKey') {
-        payload.apiKey = document.getElementById('api-key-input').value.trim();
-      }
-
-      if (isFirebaseConnected && db) {
-        db.ref('/users/' + USER_UID).update(payload)
-          .then(() => showToast(`Berhasil mengirim pembaruan (${field}) ke MT5!`))
-          .catch((err) => showToast(`Gagal Firebase: ${err.message}`));
-      } else {
-        showToast(`Tersimpan di tampilan (${field}). Isi firebaseConfig untuk kirim ke MT5.`);
-      }
-    }
-
-    function switchSymbol(sym) {
-      currentSymbol = sym;
-      const btnXau = document.getElementById('btn-xau');
-      const btnBtc = document.getElementById('btn-btc');
-      if (sym === 'XAUUSD') {
-        btnXau.className = 'px-3 py-1 rounded-lg text-xs font-mono font-semibold transition bg-sky-500 text-slate-950';
-        btnBtc.className = 'px-3 py-1 rounded-lg text-xs font-mono font-semibold transition text-slate-400 hover:text-white';
-        document.getElementById('active-pair-label').textContent = 'XAUUSD • M5';
-        document.getElementById('live-price-display').textContent = '2648.40';
-        document.getElementById('res-val').textContent = '2654.00';
-        document.getElementById('sup-val').textContent = '2642.50';
-      } else {
-        btnBtc.className = 'px-3 py-1 rounded-lg text-xs font-mono font-semibold transition bg-sky-500 text-slate-950';
-        btnXau.className = 'px-3 py-1 rounded-lg text-xs font-mono font-semibold transition text-slate-400 hover:text-white';
-        document.getElementById('active-pair-label').textContent = 'BTCUSD • M5 (Weekend)';
-        document.getElementById('live-price-display').textContent = '98420.50';
-        document.getElementById('res-val').textContent = '99100.00';
-        document.getElementById('sup-val').textContent = '97650.00';
-      }
-      updateNarratorState();
-      drawQuantChart();
-    }
-
-    // =========================================================================
-    // 3. LIVE WIB CLOCK & VISUAL SNR + TRIPLE EMA CHART
-    // =========================================================================
-    function updateClock() {
-      const now = new Date();
-      const wibTime = new Intl.DateTimeFormat('id-ID', {
-        timeZone: 'Asia/Jakarta',
-        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
-      }).format(now);
-      document.getElementById('wib-clock').textContent = `${wibTime} WIB`;
-    }
-    setInterval(updateClock, 1000);
-    updateClock();
-
-    function drawQuantChart() {
-      const canvas = document.getElementById('quantChart');
-      if (!canvas) return;
-      const dpr = window.devicePixelRatio || 1;
-      const rect = canvas.getBoundingClientRect();
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-      const ctx = canvas.getContext('2d');
-      ctx.scale(dpr, dpr);
-
-      const w = rect.width;
-      const h = rect.height;
-      ctx.clearRect(0, 0, w, h);
-
-      // Subtle Grid
-      ctx.strokeStyle = 'rgba(30, 41, 59, 0.45)';
-      ctx.lineWidth = 1;
-      for (let i = 1; i < 6; i++) {
-        const y = (h / 6) * i;
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-      }
-
-      // Resistance Zone (Top Red)
-      const resY = h * 0.20;
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.08)';
-      ctx.fillRect(0, resY - 8, w, 16);
-      ctx.setLineDash([6, 6]);
-      ctx.strokeStyle = '#FB7185';
-      ctx.beginPath(); ctx.moveTo(0, resY); ctx.lineTo(w, resY); ctx.stroke();
-
-      // Support Zone (Bottom Emerald)
-      const supY = h * 0.78;
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.08)';
-      ctx.fillRect(0, supY - 8, w, 16);
-      ctx.strokeStyle = '#34D399';
-      ctx.beginPath(); ctx.moveTo(0, supY); ctx.lineTo(w, supY); ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Generate Smooth Candlesticks + Triple EMA
-      const count = 36;
-      const stepX = (w - 40) / count;
-      const candles = [];
-      let base = h * 0.68;
-
-      for (let i = 0; i < count; i++) {
-        const wave = Math.sin(i * 0.35) * 14 - (i * 1.15);
-        const open = base + wave;
-        const close = open - (Math.cos(i * 0.6) * 12 + 2.5);
-        const high = Math.min(open, close) - 6;
-        const low = Math.max(open, close) + 6;
-        candles.push({ x: 20 + i * stepX, open, close, high, low });
-      }
-
-      // Draw Triple EMA (200, 50, 20)
-      const drawEma = (offsetY, color, width) => {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        candles.forEach((c, idx) => {
-          const y = (c.open + c.close) / 2 + offsetY;
-          if (idx === 0) ctx.moveTo(c.x, y);
-          else ctx.lineTo(c.x, y);
-        });
-        ctx.stroke();
+        } catch (_) {}
       };
 
-      drawEma(26, 'rgba(168, 85, 247, 0.75)', 2);  // EMA 200
-      drawEma(14, 'rgba(56, 189, 248, 0.9)', 1.8); // EMA 50
-      drawEma(5,  'rgba(251, 191, 36, 0.9)', 1.5); // EMA 20
+      window.setujuiTermsCypherFlow = function () {
+        try {
+          localStorage.setItem(TERMS_KEY, '1');
+        } catch (_) {}
+        var modal = document.getElementById('modal-terms-disclaimer');
+        if (modal) modal.classList.add('hidden');
+      };
 
-      // Draw Candlesticks
-      candles.forEach(c => {
-        const isBull = c.close < c.open;
-        ctx.strokeStyle = isBull ? '#10B981' : '#F43F5E';
-        ctx.fillStyle = isBull ? '#10B981' : '#F43F5E';
-        ctx.lineWidth = 1.5;
+      function isReadyScreenVisible() {
+        var authVisible = authGateEl && !authGateEl.classList.contains('hidden');
+        var mainVisible = mainAppEl && !mainAppEl.classList.contains('hidden');
+        return Boolean(authVisible || mainVisible);
+      }
 
-        // Wick
-        ctx.beginPath();
-        ctx.moveTo(c.x, c.high);
-        ctx.lineTo(c.x, c.low);
-        ctx.stroke();
+      function getDiagnosticsList() {
+        var notes = [];
+        if (typeof firebase === 'undefined') {
+          notes.push('Firebase SDK belum termuat (periksa koneksi internet).');
+        }
+        if (window.__scriptLoadErrors && window.__scriptLoadErrors.length > 0) {
+          notes.push('Gagal memuat file: ' + window.__scriptLoadErrors.join(', '));
+        }
+        if (window.__bootRuntimeErrors && window.__bootRuntimeErrors.length > 0) {
+          notes.push(window.__bootRuntimeErrors[0]);
+        }
+        return notes;
+      }
 
-        // Body
-        const bodyTop = Math.min(c.open, c.close);
-        const bodyH = Math.max(Math.abs(c.close - c.open), 3);
-        ctx.fillRect(c.x - 3.5, bodyTop, 7, bodyH);
+      function renderBootDiagnostics() {
+        if (!errorDetailEl) return;
+        var notes = getDiagnosticsList();
+        if (notes.length > 0) {
+          errorDetailEl.textContent = notes.join(' | ');
+          errorDetailEl.classList.remove('hidden');
+        }
+      }
+
+      window.paksaBukaAuthGate = function (reasonMsg) {
+        if (bootLoaderEl) bootLoaderEl.classList.add('hidden');
+        if (mainAppEl) mainAppEl.classList.add('hidden');
+        if (authGateEl) authGateEl.classList.remove('hidden');
+
+        var loginState = document.getElementById('auth-state-login');
+        var pendingState = document.getElementById('auth-state-pending');
+        var expiredState = document.getElementById('auth-state-expired');
+        if (loginState) loginState.classList.remove('hidden');
+        if (pendingState) pendingState.classList.add('hidden');
+        if (expiredState) expiredState.classList.add('hidden');
+
+        if (reasonMsg && authTimeoutNoticeEl && authTimeoutTextEl) {
+          authTimeoutTextEl.textContent = reasonMsg;
+          authTimeoutNoticeEl.classList.remove('hidden');
+        }
+        window.tampilkanTermsJikaBelum();
+      };
+
+      window.resetCacheDanReload = async function () {
+        try {
+          if (statusTextEl) statusTextEl.textContent = 'Membersihkan cache PWA...';
+          if ('serviceWorker' in navigator) {
+            var regs = await navigator.serviceWorker.getRegistrations();
+            for (var i = 0; i < regs.length; i++) {
+              await regs[i].unregister();
+            }
+          }
+          if ('caches' in window) {
+            var keys = await caches.keys();
+            for (var j = 0; j < keys.length; j++) {
+              await caches.delete(keys[j]);
+            }
+          }
+        } catch (err) {
+          console.warn('Reset cache PWA:', err);
+        }
+        var cleanUrl = window.location.pathname + '?v=' + Date.now();
+        window.location.replace(cleanUrl);
+      };
+
+      if (typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function () {
+          if (isReadyScreenVisible()) {
+            window.tampilkanTermsJikaBelum();
+            obs.disconnect();
+          }
+        });
+        if (authGateEl) obs.observe(authGateEl, { attributes: true, attributeFilter: ['class'] });
+        if (mainAppEl) obs.observe(mainAppEl, { attributes: true, attributeFilter: ['class'] });
+      }
+
+      setTimeout(function () {
+        if (isReadyScreenVisible()) return;
+        if (statusTextEl) {
+          statusTextEl.textContent = 'Menghubungkan ke terminal otorisasi...';
+        }
+        renderBootDiagnostics();
+        if (recoveryBoxEl) recoveryBoxEl.classList.remove('hidden');
+      }, 2200);
+
+      setTimeout(function () {
+        if (isReadyScreenVisible()) return;
+        var notes = getDiagnosticsList();
+        var reason = notes.length > 0
+          ? 'Inisialisasi terhenti: ' + notes.join(' | ')
+          : 'Waktu pengecekan sesi habis. Silakan masuk menggunakan akun Google.';
+        window.paksaBukaAuthGate(reason);
+      }, 4500);
+    })();
+  </script>
+
+  <!-- Direct 1-Click PWA Install Override -->
+  <script>
+    window.jalankanNativePrompt = async function () {
+      var promptEvent = window.__deferredInstallPrompt;
+      if (!promptEvent) {
+        try {
+          if (typeof deferredPrompt !== 'undefined' && deferredPrompt) {
+            promptEvent = deferredPrompt;
+          }
+        } catch (_) {}
+      }
+
+      if (!promptEvent) {
+        for (var i = 0; i < 8; i++) {
+          await new Promise(function (r) { setTimeout(r, 150); });
+          if (window.__deferredInstallPrompt) {
+            promptEvent = window.__deferredInstallPrompt;
+            break;
+          }
+        }
+      }
+
+      if (promptEvent) {
+        try {
+          await promptEvent.prompt();
+          var choice = await promptEvent.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            window.__deferredInstallPrompt = null;
+            try { if (typeof deferredPrompt !== 'undefined') deferredPrompt = null; } catch (_) {}
+            document.querySelectorAll('.pwa-install-only').forEach(function (el) {
+              el.classList.add('hidden');
+            });
+          }
+          return;
+        } catch (err) {
+          console.warn('Prompt install gagal:', err);
+        }
+      }
+
+      var ua = navigator.userAgent || '';
+      if (/FBAN|FBAV|Instagram|WhatsApp|Line|TikTok/i.test(ua)) {
+        alert('Buka tautan ini di Google Chrome agar tombol Pasang Aplikasi berjalan langsung.');
+        return;
+      }
+
+      if (typeof bukaModalInstall === 'function') {
+        bukaModalInstall();
+      }
+    };
+
+    window.triggerInstallPWA = window.jalankanNativePrompt;
+  </script>
+
+  <!-- PWA Service Worker Auto-Update Handler -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        const hadController = !!navigator.serviceWorker.controller;
+        navigator.serviceWorker.register('./sw.js?v=20261205_v11').then((reg) => {
+          reg.update().catch(() => {});
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              reg.update().catch(() => {});
+            }
+          });
+          if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          reg.addEventListener('updatefound', () => {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                newWorker.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          });
+        }).catch((err) => {
+          console.warn('ServiceWorker gagal terdaftar:', err);
+        });
+
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController || refreshing) return;
+          refreshing = true;
+          window.location.reload();
+        });
       });
     }
-
-    window.addEventListener('resize', drawQuantChart);
-    switchSymbol(currentSymbol);
-    updateLotRisk();
   </script>
 </body>
 </html>
