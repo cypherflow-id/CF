@@ -1,0 +1,39 @@
+{
+  "id": "./index.html",
+  "name": "CypherFlow — STAR GROUP",
+  "short_name": "CypherFlow",
+  "description": "Institutional Stock Screener: Morning Flow, Intraday Momentum, Catalyst & Accum Radar — STAR GROUP",
+  "lang": "id",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#12151A",
+  "theme_color": "#12151A",
+  "categories": [
+    "finance",
+    "business"
+  ],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "1796396306465.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "1796396306465.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "1796396306465.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "maskable"
+    }
+  ]
+}
