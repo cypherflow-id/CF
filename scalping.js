@@ -5,8 +5,8 @@
    ========================================================= */
 
 const SCALP_LOCK_STORAGE_KEY = "cypherflow_locked_intraday_v1";
-const SCALP_MAX_HOLD_MS = 3 * 24 * 60 * 60 * 1000; // Maksimal 3 hari (72 jam)
-const SCALP_CLOSED_RETENTION_MS = 12 * 60 * 60 * 1000; // Tampilkan status tercapai resistance/batas risiko selama 12 jam
+const SCALP_MAX_HOLD_MS = 3 * 24 * 60 * 60 * 1000;
+const SCALP_CLOSED_RETENTION_MS = 12 * 60 * 60 * 1000;
 let memoryLockedScalpMap = {};
 
 function bacaVaultScalping() {
@@ -102,7 +102,6 @@ function getMergedLiveScalp(s) {
     isMarketOpenWIB() ? "LIVE TAPE" : "SESI AKTIF"
   );
 
-  // Pertahankan status tercapai resistance / batas risiko jika sudah tercatat di vault
   const lockedClosed = s.status_live_tpsl === "HIT TP" || s.status_live_tpsl === "HIT SL";
   const statusLiveTpsl = lockedClosed ? s.status_live_tpsl : detectedTpsl;
 
@@ -130,7 +129,6 @@ function sinkronisasiSinyalScalpingTerkunci(serverList = []) {
   const vault = bacaVaultScalping();
   const safeServerList = Array.isArray(serverList) ? serverList : [];
 
-  // 1. Masukkan hasil scanner baru atau perbarui metrik emiten yang sudah terkunci
   safeServerList.forEach((rawItem) => {
     const ticker = String(rawItem?.ticker || "").trim().toUpperCase();
     if (!ticker) return;
@@ -150,7 +148,6 @@ function sinkronisasiSinyalScalpingTerkunci(serverList = []) {
       ...rawItem,
       ticker,
       status_scalp: bestStatus,
-      // Kunci level Area Pantau, Resistance 1/2, & Batas Risiko dari deteksi awal
       area_beli_max: basePrev?.area_beli_max || rawItem.area_beli_max,
       target_tp1: basePrev?.target_tp1 || rawItem.target_tp1,
       target_tp2: basePrev?.target_tp2 || rawItem.target_tp2,
@@ -163,7 +160,6 @@ function sinkronisasiSinyalScalpingTerkunci(serverList = []) {
     };
   });
 
-  // 2. Evaluasi seluruh emiten terkunci terhadap harga live & level teknikal
   const activeResults = [];
   let hasVaultMutation = safeServerList.length > 0;
 
@@ -279,7 +275,6 @@ function buatBarisWatchlistScalping(s, idx, isPriority = false) {
 
   const isUp = livePct > 0;
   const isDown = livePct < 0;
-  // Muted Emerald (#10B981) untuk kenaikan, Muted Coral (#F43F5E) untuk penurunan
   const priceTrendColor = isHitSl || isDown ? "text-[#F43F5E]" : isUp || isHitTp ? "text-[#10B981]" : "text-slate-400";
   const arrowIcon = isHitSl || isDown ? "▼" : isUp || isHitTp ? "▲" : "";
 
@@ -351,9 +346,7 @@ function buatBarisWatchlistScalping(s, idx, isPriority = false) {
 
   return `
     <div class="watchlist-row">
-      <!-- Baris Utama Gaya Institutional Terminal (3 Kolom: Emiten + Sparkline + Harga & Perubahan) -->
       <div onclick="toggleDetailEmiten('${escapeHtmlAttr(rowKey)}')" class="watchlist-row-main">
-        <!-- Kolom Kiri: Logo Bulat + Ticker Platinum + Pill Champagne Gold + Nama Perusahaan -->
         <div class="flex items-center gap-3 min-w-0">
           ${logoHtml}
           <div class="min-w-0 flex-1">
@@ -365,12 +358,10 @@ function buatBarisWatchlistScalping(s, idx, isPriority = false) {
           </div>
         </div>
 
-        <!-- Kolom Tengah: Mini Sparkline -->
         <div onclick="event.stopPropagation()" class="flex items-center justify-center">
           ${sparklineHtml}
         </div>
 
-        <!-- Kolom Kanan: Harga Terakhir + Selisih Poin & Persentase -->
         <div class="text-right font-mono min-w-0">
           <div class="text-sm sm:text-base font-extrabold text-white leading-tight">
             ${formatAngkaLokal(harga)}
@@ -382,7 +373,6 @@ function buatBarisWatchlistScalping(s, idx, isPriority = false) {
         </div>
       </div>
 
-      <!-- Strip Parameter Teknikal (Area Pantau / Resistance Terdekat / Batas Risiko ATR / Tape 5m) -->
       <div class="px-4 sm:px-5 pb-2.5 flex items-center justify-between gap-2 flex-wrap text-[10px] sm:text-[11px] font-mono text-slate-400">
         <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
           <span>Area Pantau <strong class="text-[#D1D5DB]">${formatAngkaLokal(s.area_beli_max)}</strong></span>
@@ -401,7 +391,6 @@ function buatBarisWatchlistScalping(s, idx, isPriority = false) {
         </div>
       </div>
 
-      <!-- Panel Detail Expandable -->
       <div class="${isOpenDetail ? 'px-4 sm:px-5 pb-4 pt-2 border-t border-[#2A303C] bg-[#12151A]/75 space-y-3 animate-card' : 'hidden'}">
         <div class="flex items-center justify-between gap-2 flex-wrap text-[11px] font-mono">
           <div class="flex items-center gap-2 flex-wrap">
