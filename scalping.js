@@ -252,4 +252,337 @@ function evaluasiKelayakanScalp(s) {
     ? Math.min(10, 7 + ((valM - 1.5) / 8.5) * 3)
     : Math.max(0, (valM / 1.5) * 4);
 
-  const skor = Math.round(ptsWin
+  const skor = Math.round(ptsWinrate + ptsMomentum + ptsVwap + ptsLikuiditas);
+  const lolosWinrate = !wrStat.hasHistory || wrStat.winrate >= 70;
+  const layak = momentumValid && lolosWinrate && skor >= 75;
+
+  return { skor, layak, wrStat };
+}
+
+function buatBarisWatchlistScalping(s, idx, isPriority = false) {
+  const isHot = s.status_scalp === "HOT BREAKOUT" || s.status_scalp === "TAPE SURGE";
+  const isReady = s.status_scalp === "SCALP READY" || s.status_scalp === "INTRA READY";
+  const ev = evaluasiKelayakanScalp(s);
+  const isHitTp = s.status_live_tpsl === "HIT TP";
+  const isHitSl = s.status_live_tpsl === "HIT SL";
+
+  const rowKey = `scalp_${isPriority ? "rec" : "main"}_${s.ticker}`;
+  const chartKey = `scalp_chart_${isPriority ? "rec" : "main"}_${s.ticker}_${idx}`;
+  const isOpenDetail = expandedCards.has(rowKey);
+
+  const harga = Number(s.harga_sekarang || 1);
+  const prevClose = Number(s.prev_close || harga);
+  const livePct = Number(s.persen_harian || 0);
+  const diffNominal = prevClose > 0 && harga > 0 ? Math.round(harga - prevClose) : 0;
+  const m5Pct = Number(s.lonjakan_5m || 0);
+  const m5Label = `${m5Pct >= 0 ? "+" : ""}${m5Pct.toFixed(2)}%`;
+
+  const isUp = livePct > 0;
+  const isDown = livePct < 0;
+  // Muted Emerald (#10B981) untuk kenaikan, Muted Coral (#F43F5E) untuk penurunan
+  const priceTrendColor = isHitSl || isDown ? "text-[#F43F5E]" : isUp || isHitTp ? "text-[#10B981]" : "text-slate-400";
+  const arrowIcon = isHitSl || isDown ? "▼" : isUp || isHitTp ? "▲" : "";
+
+  const pillClass = isHitSl || !ev.layak
+    ? "watchlist-pill watchlist-pill-risk"
+    : (!isHot && !isReady)
+    ? "watchlist-pill watchlist-pill-warn"
+    : "watchlist-pill";
+
+  const pillLabel = isHitTp
+    ? "✦ RES TERCAPAI"
+    : isHitSl
+    ? "✕ BATAS RISIKO"
+    : !ev.layak
+    ? "MONITOR"
+    : isPriority
+    ? `✦ ${ev.skor}pt`
+    : isHot
+    ? `✦ SURGE • ${ev.skor}`
+    : `FLOW • ${ev.skor}`;
+
+  const logoHtml = typeof renderLogoEmiten === "function"
+    ? renderLogoEmiten(s.ticker, "md")
+    : `<div class="emiten-logo-wrap"><span class="emiten-logo-fallback text-[#D4AF6A]">${escapeHtmlAttr(s.ticker)}</span></div>`;
+
+  const namaEmiten = typeof getNamaEmiten === "function"
+    ? getNamaEmiten(s.ticker, s.nama_perusahaan)
+    : (s.nama_perusahaan || `RelVol ${s.lonjakan_volume}x • VWAP ${s.vwap}`);
+
+  const series = s.series_intraday || s.riwayat_harga || null;
+  const intradaySeries = s.intraday_series || s.series_intraday || null;
+  const chartTone = isHitSl || livePct < 0 ? "rose" : (isHitTp || isHot || isReady ? "mint" : "amber");
+
+  const sparklineHtml = typeof buatWatchlistSparklineSVG === "function"
+    ? buatWatchlistSparklineSVG(chartKey, {
+        ticker: s.ticker,
+        price: harga,
+        pct: livePct,
+        tone: chartTone,
+        series,
+        intradaySeries,
+        signalPayload: {
+          ticker: s.ticker,
+          strategyType: "SCALPING",
+          sinyal: formatLabelStatusIntraday(s.status_scalp),
+          badge: pillLabel,
+          subtitle: `Tape Scanner Intraday • RelVol ${s.lonjakan_volume}x • VWAP ${s.vwap}`,
+          close: prevClose,
+          live: harga,
+          open: s.harga_open || 0,
+          pct: livePct,
+          entry: s.area_beli_max,
+          tp: s.target_tp1,
+          sl: s.cut_loss,
+          reason: s.catatan || "-",
+          series,
+          intradaySeries
+        }
+      })
+    : "";
+
+  const callDate = scalpState.tanggal && scalpState.tanggal !== "-" ? scalpState.tanggal : "-";
+  const callTime = scalpState.updated_wib && scalpState.updated_wib !== "-" ? scalpState.updated_wib : "-";
+  const itemCallDate = s.tanggal_call || callDate;
+  const itemCallTime = s.jam_call || callTime;
+  const wrLabel = ev.wrStat.hasHistory
+    ? `Akurasi Hist. ${ev.wrStat.winrate}% (${ev.wrStat.tp}/${ev.wrStat.total})`
+    : `Skor Aliran ${ev.skor}/100`;
+
+  return `
+    <div class="watchlist-row">
+      <!-- Baris Utama Gaya Institutional Terminal (3 Kolom: Emiten + Sparkline + Harga & Perubahan) -->
+      <div onclick="toggleDetailEmiten('${escapeHtmlAttr(rowKey)}')" class="watchlist-row-main">
+        <!-- Kolom Kiri: Logo Bulat + Ticker Platinum + Pill Champagne Gold + Nama Perusahaan -->
+        <div class="flex items-center gap-3 min-w-0">
+          ${logoHtml}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-sm sm:text-base font-extrabold font-mono text-[#D1D5DB] tracking-tight">${escapeHtmlAttr(s.ticker)}</span>
+              <span class="${pillClass}">${pillLabel}</span>
+            </div>
+            <p class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtmlAttr(namaEmiten)}</p>
+          </div>
+        </div>
+
+        <!-- Kolom Tengah: Mini Sparkline -->
+        <div onclick="event.stopPropagation()" class="flex items-center justify-center">
+          ${sparklineHtml}
+        </div>
+
+        <!-- Kolom Kanan: Harga Terakhir + Selisih Poin & Persentase -->
+        <div class="text-right font-mono min-w-0">
+          <div class="text-sm sm:text-base font-extrabold text-white leading-tight">
+            ${formatAngkaLokal(harga)}
+          </div>
+          <div class="text-[11px] font-bold ${priceTrendColor} flex items-center justify-end gap-1 mt-0.5 whitespace-nowrap">
+            ${arrowIcon ? `<span class="text-[9px]">${arrowIcon}</span>` : ""}
+            <span>${Math.abs(diffNominal).toLocaleString("id-ID")} (${formatPersenDinamis(livePct)})</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Strip Parameter Teknikal (Area Pantau / Resistance Terdekat / Batas Risiko ATR / Tape 5m) -->
+      <div class="px-4 sm:px-5 pb-2.5 flex items-center justify-between gap-2 flex-wrap text-[10px] sm:text-[11px] font-mono text-slate-400">
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <span>Area Pantau <strong class="text-[#D1D5DB]">${formatAngkaLokal(s.area_beli_max)}</strong></span>
+          <span class="text-slate-600">•</span>
+          <span>Resistance <strong class="text-[#D4AF6A]">${formatAngkaLokal(s.target_tp1)}</strong></span>
+          <span class="text-slate-600">•</span>
+          <span>Batas Risiko <strong class="text-[#F43F5E]">${formatAngkaLokal(s.cut_loss)}</strong></span>
+          <span class="hidden sm:inline text-slate-600">•</span>
+          <span class="hidden sm:inline">5m <strong class="${m5Pct >= 0 ? 'text-[#10B981]' : 'text-[#F43F5E]'}">${m5Label}</strong> • RelVol <strong class="text-[#D1D5DB]">${s.lonjakan_volume}x</strong></span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button type="button" onclick="bukaModalChartByKey('${escapeHtmlAttr(chartKey)}')" class="text-[#D4AF6A] font-bold hover:underline">Chart ⤢</button>
+          <button type="button" onclick="toggleDetailEmiten('${escapeHtmlAttr(rowKey)}')" class="text-[#D1D5DB] hover:text-white font-semibold">
+            ${isOpenDetail ? "Tutup ▲" : "Detail ▼"}
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel Detail Expandable -->
+      <div class="${isOpenDetail ? 'px-4 sm:px-5 pb-4 pt-2 border-t border-[#2A303C] bg-[#12151A]/75 space-y-3 animate-card' : 'hidden'}">
+        <div class="flex items-center justify-between gap-2 flex-wrap text-[11px] font-mono">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-full bg-[#242016] border border-[#D4AF6A]/40 text-[#D4AF6A]">🔒 ${escapeHtmlAttr(itemCallDate)}</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-[#D1D5DB]">${wrLabel}</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">5m: <strong class="${m5Pct >= 0 ? 'text-[#10B981]' : 'text-[#F43F5E]'}">${m5Label}</strong></span>
+            <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">RelVol ${s.lonjakan_volume}x</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">VWAP ${s.vwap}</span>
+            <span class="px-2 py-0.5 rounded-full bg-[#242016] border border-[#D4AF6A]/40 text-[#D4AF6A]">Res. 2: ${formatIdr(s.target_tp2)}</span>
+          </div>
+          <span class="text-[10px] text-slate-400">Terdeteksi: ${itemCallDate} • ${itemCallTime}</span>
+        </div>
+
+        <div class="bg-[#1A1E26] border border-[#2A303C] px-3.5 py-3 rounded-xl">
+          <span class="text-[10px] font-mono uppercase tracking-wider text-[#D4AF6A] font-bold block mb-0.5">Catatan Order Flow & Tape Scanner</span>
+          <p class="text-xs text-[#D1D5DB] leading-relaxed">${s.catatan || "-"}</p>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+          <button type="button" onclick="salinSinyalScalping('${s.ticker}')" class="bg-[#D4AF6A] hover:bg-[#E0BF80] text-[#12151A] font-extrabold px-4 py-1.5 rounded-full transition active:scale-95">
+            Salin Data ${s.ticker}
+          </button>
+          <div class="flex items-center gap-3 font-mono text-[11px]">
+            <button type="button" onclick="bukaModalChartByKey('${escapeHtmlAttr(chartKey)}')" class="text-[#D4AF6A] font-bold hover:underline">Buka Level Chart ⤢</button>
+            <a href="https://www.tradingview.com/chart/?symbol=IDX:${s.ticker}" target="_blank" rel="noopener" class="text-[#D1D5DB] hover:text-[#D4AF6A] hover:underline">TradingView ↗</a>
+            <a href="https://stockbit.com/symbol/${s.ticker}" target="_blank" rel="noopener" class="text-[#D1D5DB] hover:text-[#D4AF6A] hover:underline">Stockbit ↗</a>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderRekomendasiScalping(listByPrice, animClass = "") {
+  const box = document.getElementById("box-rekomendasi-scalp");
+  if (!box) return;
+
+  const isHalted = Boolean(appState.shock_halt || newsState.shock_halt);
+  const riskScore = Number(newsState.risk_score || 3);
+
+  if (isHalted || riskScore >= 7) {
+    box.innerHTML = `
+      <div class="bg-[#1A1E26] border border-[#2A303C] rounded-2xl p-4 sm:p-5 space-y-2">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-xs font-extrabold text-[#D1D5DB] uppercase tracking-wider">Sorotan Utama Tape Scanner</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-[#F43F5E]/15 border border-[#F43F5E]/40 text-[10px] font-mono font-bold text-[#F43F5E]">STANDBY • RISK ${riskScore}/10</span>
+        </div>
+        <p class="text-xs text-slate-400">Sorotan utama tape scanner ditahan sementara karena indeks risiko makro berada di level ${riskScore}/10.</p>
+      </div>`;
+    return;
+  }
+
+  const candidates = listByPrice
+    .filter(s => s.status_live_tpsl !== "HIT SL")
+    .map(s => ({ item: s, eval: evaluasiKelayakanScalp(s) }))
+    .filter(x => x.eval.layak)
+    .sort((a, b) => b.eval.skor - a.eval.skor || (b.item.lonjakan_volume || 0) - (a.item.lonjakan_volume || 0))
+    .slice(0, 2);
+
+  if (candidates.length === 0) {
+    box.innerHTML = "";
+    return;
+  }
+
+  box.innerHTML = `
+    <div class="flex items-end justify-between px-1">
+      <div>
+        <h3 class="text-base font-extrabold text-[#D1D5DB]">Sorotan Utama Intraday Momentum</h3>
+        <p class="text-xs text-slate-400">Emiten Lolos Filter Skor Aliran ≥ 75/100 (Di Atas VWAP & Frekuensi Agresif)</p>
+      </div>
+      <span class="px-2.5 py-0.5 rounded-full bg-[#242016] border border-[#D4AF6A]/40 text-[10px] font-mono font-bold text-[#D4AF6A]">
+        ${candidates.length} TERFILTER
+      </span>
+    </div>
+    <div class="watchlist-container mint-border-glow${animClass}">
+      ${candidates.map(({ item: s }, idx) => buatBarisWatchlistScalping(s, idx, true)).join("")}
+    </div>`;
+}
+
+function renderScalping(silentUpdate = false) {
+  const container = document.getElementById("container-scalping");
+  const badgeSession = document.getElementById("scalp-session-badge");
+  const updatedEl = document.getElementById("scalp-updated-wib");
+  const badgePill = document.getElementById("badge-scalp");
+  const navDot = document.getElementById("scalp-nav-dot");
+  const liveDot = document.getElementById("scalp-live-dot");
+  if (!container) return;
+
+  const animClass = !silentUpdate && !renderedOnceFlags.scalp ? " animate-card" : "";
+  const isLive = scalpState.session_code === "SESI_1" || scalpState.session_code === "SESI_2";
+  const listServer = Array.isArray(scalpState.daftar_scalping) ? scalpState.daftar_scalping : [];
+  const mergedList = sinkronisasiSinyalScalpingTerkunci(listServer);
+
+  if (badgeSession) {
+    badgeSession.textContent = scalpState.session_label || "MENUNGGU SESI BURSA";
+    badgeSession.className = isLive
+      ? "px-3 py-1 rounded-full text-[10px] font-mono font-bold bg-[#242016] text-[#D4AF6A] border border-[#D4AF6A]/40"
+      : "px-3 py-1 rounded-full text-[10px] font-mono font-bold bg-[#222732] text-amber-300 border border-[#2A303C]";
+  }
+
+  if (badgePill) {
+    badgePill.textContent = mergedList.length > 0 ? `${mergedList.length}` : (isLive ? "LIVE" : "STANDBY");
+  }
+
+  if (navDot) {
+    navDot.className = isLive
+      ? "h-2 w-2 rounded-full bg-[#D4AF6A] animate-pulse"
+      : "h-2 w-2 rounded-full bg-amber-400";
+  }
+
+  if (liveDot) {
+    liveDot.className = isLive
+      ? "h-2.5 w-2.5 rounded-full bg-[#D4AF6A] animate-ping"
+      : "h-2.5 w-2.5 rounded-full bg-amber-400";
+  }
+
+  const callDate = scalpState.tanggal && scalpState.tanggal !== "-" ? scalpState.tanggal : "-";
+  const callTime = scalpState.updated_wib && scalpState.updated_wib !== "-" ? scalpState.updated_wib : "-";
+  const lockNote = listServer.length === 0 && mergedList.length > 0 ? " • Data Terkunci" : "";
+
+  if (updatedEl) {
+    updatedEl.textContent = callTime !== "-"
+      ? `Pemindaian: ${callDate} • ${callTime}${lockNote}`
+      : (mergedList.length > 0 ? `Hasil Scanner Terkunci (${mergedList.length} emiten)` : "Menunggu pemindaian sesi aktif...");
+  }
+
+  const minValFilter = Number(document.getElementById("filter-scalp-min-val")?.value || 0);
+
+  const listByPrice = mergedList.filter(s => {
+    const harga = Number(s.harga_sekarang || 0);
+    const valM = Number(s.nilai_transaksi_miliar || 0);
+    const passPrice = maxHargaFilter === 0 || (harga > 0 && harga <= maxHargaFilter);
+    const passVal = minValFilter === 0 || valM >= minValFilter;
+    return passPrice && passVal;
+  });
+
+  renderRekomendasiScalping(listByPrice, animClass);
+
+  const filterVal = document.getElementById("filter-scalp-status")?.value || "ALL";
+  const list = listByPrice.filter(s => filterVal === "ALL" || s.status_scalp === filterVal);
+
+  setElText("count-reguler-scalp", `${list.length} emiten`);
+
+  if (list.length === 0) {
+    container.innerHTML = `
+      <div class="bg-[#1A1E26] border border-[#2A303C] rounded-2xl p-10 text-center space-y-2">
+        <p class="text-sm font-bold text-[#D1D5DB]">
+          ${maxHargaFilter > 0 || minValFilter > 0 ? "Tidak Ada Emiten Memenuhi Kriteria Filter Mandiri" : "Belum Ada Anomali Likuiditas Intraday Terdeteksi"}
+        </p>
+        <p class="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
+          Tape Scanner memfilter emiten dengan likuiditas tinggi, frekuensi transaksi agresif, posisi di atas VWAP, dan bid-offer imbalance selama jam bursa BEI (09:00 – 15:50 WIB).
+        </p>
+      </div>`;
+    return;
+  }
+
+  renderedOnceFlags.scalp = true;
+  container.innerHTML = `
+    <div class="watchlist-container${animClass}">
+      ${list.map((s, idx) => buatBarisWatchlistScalping(s, idx, false)).join("")}
+    </div>`;
+}
+
+function salinSinyalScalping(ticker) {
+  const cleanTicker = String(ticker || "").trim().toUpperCase();
+  const s = getDaftarScalpingAktif().find(x => String(x.ticker || "").toUpperCase() === cleanTicker);
+  if (!s) return;
+
+  const ev = evaluasiKelayakanScalp(s);
+  const resPct = s.area_beli_max > 0 ? (((s.target_tp1 - s.area_beli_max) / s.area_beli_max) * 100).toFixed(2) : "0.00";
+  const riskPct = s.area_beli_max > 0 ? (((s.cut_loss - s.area_beli_max) / s.area_beli_max) * 100).toFixed(2) : "0.00";
+  const teks = [
+    `INTRADAY MOMENTUM (TAPE SCANNER) — CypherFlow | STAR GROUP`,
+    `Waktu Scan: ${s.tanggal_call || scalpState.tanggal || '-'} (${s.jam_call || scalpState.updated_wib || '-'})`,
+    `Emiten: ${s.ticker} [${formatLabelStatusIntraday(s.status_scalp)} • Skor Aliran ${ev.skor}/100]`,
+    `Harga Live: ${formatIdr(s.harga_sekarang)} (${formatPersenDinamis(s.persen_harian)} | 5m: ${s.lonjakan_5m >= 0 ? '+' : ''}${s.lonjakan_5m}% | RelVol: ${s.lonjakan_volume}x)`,
+    `Area Pantau: ${formatIdr(s.area_beli_max)}`,
+    `Resistance 1 (+${resPct}%): ${formatIdr(s.target_tp1)} | Resistance 2: ${formatIdr(s.target_tp2)}`,
+    `Batas Risiko ATR (${riskPct}%): ${formatIdr(s.cut_loss)}`,
+    `Catatan Order Flow: ${s.catatan}`,
+    `Disclaimer: Output perangkat lunak penyaring data pasar CypherFlow, bukan rekomendasi transaksi.`
+  ].join("\n");
+  navigator.clipboard.writeText(teks);
+  showToast(`Data Tape Scanner ${s.ticker} disalin.`, "ok");
+}
