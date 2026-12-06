@@ -1,4 +1,4 @@
-name: Live IDX Market Updater
+name: CypherFlow — STAR GROUP | Live IDX Market Updater
 
 on:
   workflow_dispatch:
@@ -8,17 +8,28 @@ on:
     - cron: "0 2,3,4 * * 1-5"
     - cron: "30 6,7,8 * * 1-5"
 
+concurrency:
+  group: cypherflow-live-market-loop
+  cancel-in-progress: false
+
 jobs:
   live-loop:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install requests firebase-admin
-      - name: Run 15s Live IDX Price Loop
+
+      - name: Install Dependencies
+        run: pip install requests firebase-admin
+
+      - name: Run 20s Live IDX Price Loop (CypherFlow)
         env:
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_DB_SECRET }}
         run: python live_market_loop.py
