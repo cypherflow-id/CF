@@ -4,7 +4,7 @@ on:
   schedule:
     # 1. Jadwal Utama Sinyal & Makro Pagi (07:45 WIB = 00:45 UTC, Senin - Jumat)
     - cron: '45 0 * * 1-5'
-    # 2. Cadangan Sinyal Pagi (08:15 WIB = 01:15 UTC -> otomatis skip IA jika 07:45 sudah sukses)
+    # 2. Cadangan Sinyal Pagi (08:15 WIB = 01:15 UTC -> otomatis skip jika 07:45 sudah sukses)
     - cron: '15 1 * * 1-5'
     # 3. BPJS Morning Tahap 1: Pemanasan Token API OB & Cek Macro Risk Guard (08:40 WIB = 01:40 UTC, Senin - Jumat)
     - cron: '40 1 * * 1-5'
@@ -56,8 +56,7 @@ jobs:
           INPUT_MODE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode || 'auto' }}
           IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
-          INDEXALPHA_API_KEY: ${{ secrets.INDEXALPHA_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           ENGINE_PATH=$(find . -maxdepth 3 -name "engine.js" | head -n 1)
           if [ -z "$ENGINE_PATH" ]; then
@@ -113,8 +112,7 @@ jobs:
         env:
           IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
-          INDEXALPHA_API_KEY: ${{ secrets.INDEXALPHA_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           EOD_PY=$(find . -maxdepth 3 -name "cron_bpjs_eod.py" | head -n 1)
           if [ -z "$EOD_PY" ]; then
@@ -136,8 +134,7 @@ jobs:
           SCHEDULE_CRON: ${{ github.event.schedule }}
           IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
-          INDEXALPHA_API_KEY: ${{ secrets.INDEXALPHA_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           MORNING_PY=$(find . -maxdepth 3 -name "cron_bpjs_morning_ob.py" | head -n 1)
           if [ -z "$MORNING_PY" ]; then
