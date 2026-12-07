@@ -26,6 +26,10 @@ on:
         required: false
         default: 'full'
 
+env:
+  MIN_SIGNAL_SCORE: '80'
+  MIN_OB_SCORE: '60'
+
 jobs:
   # JOB 1: Engine Utama Node.js (Berita, Makro, Morning Flow, Intraday, Catalyst & Accum, Log)
   run-engine:
@@ -55,9 +59,11 @@ jobs:
         env:
           INPUT_MODE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode || 'auto' }}
           IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
         run: |
           ENGINE_PATH=$(find . -maxdepth 3 -name "engine.js" | head -n 1)
           if [ -z "$ENGINE_PATH" ]; then
@@ -69,16 +75,18 @@ jobs:
 
   # JOB 2: Mesin BPJS Python (EOD 18:30 WIB & Morning OrderBook 08:40 / 08:54 WIB)
   run-bpjs:
+    needs: [run-engine]
     if: >-
-      (github.event_name == 'schedule' &&
-       (github.event.schedule == '30 11 * * 1-5' ||
-        github.event.schedule == '40 1 * * 1-5' ||
-        github.event.schedule == '54 1 * * 1-5')) ||
-      (github.event_name == 'workflow_dispatch' &&
-       (github.event.inputs.mode == 'bpjs_eod' ||
-        github.event.inputs.mode == 'bpjs_morning' ||
-        github.event.inputs.mode == 'full' ||
-        github.event.inputs.mode == 'auto'))
+      always() &&
+      ((github.event_name == 'schedule' &&
+        (github.event.schedule == '30 11 * * 1-5' ||
+         github.event.schedule == '40 1 * * 1-5' ||
+         github.event.schedule == '54 1 * * 1-5')) ||
+       (github.event_name == 'workflow_dispatch' &&
+        (github.event.inputs.mode == 'bpjs_eod' ||
+         github.event.inputs.mode == 'bpjs_morning' ||
+         github.event.inputs.mode == 'full' ||
+         github.event.inputs.mode == 'auto')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -112,6 +120,7 @@ jobs:
         continue-on-error: true
         env:
           IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -135,6 +144,10 @@ jobs:
         env:
           SCHEDULE_CRON: ${{ github.event.schedule }}
           IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
+          MIN_OB_SCORE: ${{ env.MIN_OB_SCORE }}
+          ORDERBOOK_API_URL: ${{ secrets.ORDERBOOK_API_URL }}
+          ORDERBOOK_API_TOKEN: ${{ secrets.ORDERBOOK_API_TOKEN }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -144,4 +157,8 @@ jobs:
             echo "INFO: cron_bpjs_morning_ob.py belum ada di repo, dilewati (sudah ditangani engine.js)."
             exit 0
           fi
-          python "$MORNING_PY"
+          if [ "${{ github.event.schedule }}" = "40 1 * * 1-5" ]; then
+            python "$MORNING_PY" --mode warmup
+          else
+            python "$MORNING_PY" --mode watch
+          fi
