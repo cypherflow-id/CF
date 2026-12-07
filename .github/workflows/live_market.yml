@@ -31,5 +31,5 @@ jobs:
       - name: Run 20s Live IDX Price Loop (CypherFlow)
         env:
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_DB_SECRET }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: python live_market_loop.py
