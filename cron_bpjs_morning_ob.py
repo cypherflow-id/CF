@@ -1,6 +1,10 @@
 import os
-import argparse
+import json
 import time
+import base64
+import argparse
+import tempfile
+import subprocess
 import requests
 from datetime import datetime, timezone, timedelta
 
@@ -9,15 +13,20 @@ WIB = timezone(timedelta(hours=7))
 # Konfigurasi Firebase RTDB & Env Secrets (CypherFlow — STAR GROUP)
 FIREBASE_URL = os.environ.get(
     "FIREBASE_DB_URL",
-    "https://cypherflow-42230-default-rtdb.firebaseio.com",
+    "https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app",
 ).rstrip("/")
-FIREBASE_AUTH = os.environ.get("FIREBASE_AUTH", "").strip()
+FIREBASE_SERVICE_ACCOUNT = os.environ.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
+FIREBASE_LEGACY_SECRET = (
+    os.environ.get("FIREBASE_DB_SECRET", "") or os.environ.get("FIREBASE_AUTH", "")
+).strip()
 
 # Opsional: Endpoint Order Book Sekuritas / Aggregator jika tersedia di GitHub Secrets
 ORDERBOOK_API_URL = os.environ.get("ORDERBOOK_API_URL", "").strip()
 ORDERBOOK_API_TOKEN = os.environ.get("ORDERBOOK_API_TOKEN", "").strip()
 SCHEDULE_CRON = os.environ.get("SCHEDULE_CRON", "").strip()
 IS_MANUAL = os.environ.get("IS_MANUAL", "false").strip().lower() == "true"
+MIN_HIGH_SCORE = max(70, min(95, int(os.environ.get("MIN_SIGNAL_SCORE", "80") or 80)))
+MIN_OB_SCORE = max(50, min(90, int(os.environ.get("MIN_OB_SCORE", "60") or 60)))
 
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -25,33 +34,204 @@ BROWSER_HEADERS = {
     "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
+_CACHED_OAUTH_TOKEN = None
+_CACHED_OAUTH_EXPIRY = 0
+
 
 def now_wib() -> datetime:
     return datetime.now(WIB)
 
 
-def fb_get(path: str):
-    url = f"{FIREBASE_URL}/{path}.json"
-    params = {"auth": FIREBASE_AUTH} if FIREBASE_AUTH else {}
-    res = requests.get(url, params=params, timeout=12)
+def format_waktu_log_wib(dt: datetime = None) -> str:
+    d = dt or now_wib()
+    bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
+    return f"{d.day:02d} {bulan[d.month - 1]}, {d.hour:02d}.{d.minute:02d} WIB"
+
+
+def format_jam_wib(dt: datetime = None) -> str:
+    d = dt or now_wib()
+    return f"{d.hour:02d}.{d.minute:02d} WIB"
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _sign_rs256(private_key_pem: str, message: bytes) -> bytes:
+    """
+    Tandatangani JWT RS256 menggunakan google-auth / cryptography jika tersedia,
+    atau fallback ke openssl CLI (selalu tersedia di runner Ubuntu GitHub Actions).
+    """
+    try:
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding
+
+        key = serialization.load_pem_private_key(private_key_pem.encode("utf-8"), password=None)
+        return key.sign(message, padding.PKCS1v15(), hashes.SHA256())
+    except ImportError:
+        pass
+
+    with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as tf:
+        tf.write(private_key_pem)
+        key_path = tf.name
+
+    try:
+        proc = subprocess.run(
+            ["openssl", "dgst", "-sha256", "-sign", key_path],
+            input=message,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
+        return proc.stdout
+    finally:
+        if os.path.exists(key_path):
+            os.remove(key_path)
+
+
+def get_firebase_access_token() -> str:
+    global _CACHED_OAUTH_TOKEN, _CACHED_OAUTH_EXPIRY
+
+    if not FIREBASE_SERVICE_ACCOUNT:
+        return ""
+
+    now_sec = int(time.time())
+    if _CACHED_OAUTH_TOKEN and now_sec < (_CACHED_OAUTH_EXPIRY - 60):
+        return _CACHED_OAUTH_TOKEN
+
+    sa = json.loads(FIREBASE_SERVICE_ACCOUNT)
+    client_email = sa.get("client_email", "")
+    private_key = sa.get("private_key", "")
+    token_uri = sa.get("token_uri") or "https://oauth2.googleapis.com/token"
+
+    if not client_email or not private_key:
+        raise ValueError("FIREBASE_SERVICE_ACCOUNT tidak memiliki client_email atau private_key.")
+
+    # Coba gunakan google.oauth2.service_account jika terpasang di environment
+    try:
+        from google.oauth2 import service_account
+        from google.auth.transport.requests import Request as GoogleAuthRequest
+
+        creds = service_account.Credentials.from_service_account_info(
+            sa,
+            scopes=[
+                "https://www.googleapis.com/auth/firebase.database",
+                "https://www.googleapis.com/auth/userinfo.email",
+            ],
+        )
+        creds.refresh(GoogleAuthRequest())
+        _CACHED_OAUTH_TOKEN = creds.token
+        _CACHED_OAUTH_EXPIRY = now_sec + 3500
+        return _CACHED_OAUTH_TOKEN
+    except ImportError:
+        pass
+
+    header = _b64url(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    claims = _b64url(
+        json.dumps(
+            {
+                "iss": client_email,
+                "sub": client_email,
+                "aud": token_uri,
+                "scope": "https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",
+                "iat": now_sec,
+                "exp": now_sec + 3600,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    unsigned_jwt = f"{header}.{claims}".encode("ascii")
+    signature = _b64url(_sign_rs256(private_key, unsigned_jwt))
+    signed_jwt = f"{header}.{claims}.{signature}"
+
+    resp = requests.post(
+        token_uri,
+        data={
+            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+            "assertion": signed_jwt,
+        },
+        timeout=12,
+    )
+    resp.raise_for_status()
+    tok_json = resp.json()
+    _CACHED_OAUTH_TOKEN = tok_json["access_token"]
+    _CACHED_OAUTH_EXPIRY = now_sec + int(tok_json.get("expires_in", 3600))
+    return _CACHED_OAUTH_TOKEN
+
+
+def _fb_request_args(path: str, extra_params: dict = None):
+    clean = path.lstrip("/")
+    url = f"{FIREBASE_URL}/{clean}.json"
+    params = dict(extra_params or {})
+    headers = {"Content-Type": "application/json"}
+
+    token = get_firebase_access_token()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    elif FIREBASE_LEGACY_SECRET:
+        params["auth"] = FIREBASE_LEGACY_SECRET
+
+    return url, params, headers
+
+
+def fb_get(path: str, extra_params: dict = None):
+    url, params, headers = _fb_request_args(path, extra_params)
+    res = requests.get(url, params=params, headers=headers, timeout=12)
     res.raise_for_status()
     return res.json()
 
 
 def fb_patch(path: str, payload: dict):
-    url = f"{FIREBASE_URL}/{path}.json"
-    params = {"auth": FIREBASE_AUTH} if FIREBASE_AUTH else {}
-    res = requests.patch(url, params=params, json=payload, timeout=12)
+    url, params, headers = _fb_request_args(path)
+    res = requests.patch(url, params=params, headers=headers, json=payload, timeout=12)
     res.raise_for_status()
     return res.json()
 
 
 def fb_put(path: str, payload):
-    url = f"{FIREBASE_URL}/{path}.json"
-    params = {"auth": FIREBASE_AUTH} if FIREBASE_AUTH else {}
-    res = requests.put(url, params=params, json=payload, timeout=12)
+    url, params, headers = _fb_request_args(path)
+    res = requests.put(url, params=params, headers=headers, json=payload, timeout=12)
     res.raise_for_status()
     return res.json()
+
+
+def fb_post(path: str, payload: dict):
+    url, params, headers = _fb_request_args(path)
+    res = requests.post(url, params=params, headers=headers, json=payload, timeout=12)
+    res.raise_for_status()
+    return res.json()
+
+
+def fb_delete(path: str):
+    url, params, headers = _fb_request_args(path)
+    res = requests.delete(url, params=params, headers=headers, timeout=10)
+    res.raise_for_status()
+    return res.json()
+
+
+def log_system_error(level: str, modul: str, pesan: str, detail: str = ""):
+    try:
+        fb_post(
+            "bpjs_errors",
+            {
+                "level": str(level or "ERROR").upper(),
+                "modul": str(modul or "MORNING_OB").upper(),
+                "pesan": str(pesan or "Terjadi kendala pada modul Morning OB."),
+                "detail": str(detail or "")[:400],
+                "waktu_wib": format_waktu_log_wib(),
+                "timestamp": int(time.time() * 1000),
+            },
+        )
+        all_err = fb_get("bpjs_errors", {"shallow": "true"})
+        if isinstance(all_err, dict) and len(all_err) > 40:
+            keys = sorted(all_err.keys())
+            for k in keys[: len(keys) - 40]:
+                try:
+                    fb_delete(f"bpjs_errors/{k}")
+                except Exception:
+                    pass
+    except Exception as e:
+        print(f"[WARN] Gagal menulis log error ke Firebase: {e}")
 
 
 def get_fraksi_bei(harga: int) -> int:
@@ -81,6 +261,7 @@ def refresh_orderbook_session() -> bool:
         return True
     except Exception as e:
         print(f"[{now_wib().strftime('%H:%M:%S')}] Peringatan warmup sesi: {e}")
+        log_system_error("WARNING", "MORNING_OB", "Peringatan warmup sesi Order Book", str(e))
         return False
 
 
@@ -321,14 +502,17 @@ def run_watcher():
                 break
 
             for idx, item in enumerate(daftar_sinyal):
-                if item.get("sinyal") not in radar_statuses:
+                if not item or item.get("sinyal") not in radar_statuses:
                     continue
 
                 ob = fetch_orderbook_snapshot(item["ticker"])
                 iep = ob.get("iep", 0)
                 if iep > 0 and iep > item.get("max_beli_pagi", 0):
                     item["sinyal"] = "GAP MELEBIHI AREA"
+                    item["status_ready"] = "WAIT"
                     item["status_gap"] = f"GAP UP (IEP {iep} > Area Pantau {item['max_beli_pagi']})"
+                    item["status_live_tpsl"] = "GAP MELEBIHI AREA"
+                    item["probabilitas_label"] = "FILTERED (GAP UP)"
                     fb_patch(f"bpjs_signals/daftar_sinyal/{idx}", item)
                     print(f"[{item['ticker']}] Terdeteksi Gap Up di Pre-Opening -> GAP MELEBIHI AREA")
 
@@ -341,7 +525,7 @@ def run_watcher():
 
         while now_wib() < end_watch:
             for item in daftar_sinyal:
-                if item.get("sinyal") in radar_statuses:
+                if item and item.get("sinyal") in radar_statuses:
                     latest_ob[item["ticker"]] = fetch_orderbook_snapshot(item["ticker"])
             time.sleep(4)
     else:
@@ -351,8 +535,10 @@ def run_watcher():
     # FASE C: Hitung Skor Final & Update Firebase
     print("Fase C: Menghitung skor final Morning Flow...")
     any_updated = False
+    jam_sync_wib = format_jam_wib()
+
     for idx, item in enumerate(daftar_sinyal):
-        if item.get("sinyal") not in radar_statuses:
+        if not item or item.get("sinyal") not in radar_statuses:
             continue
 
         ticker = item["ticker"]
@@ -361,48 +547,94 @@ def run_watcher():
         harga_open = int(ob.get("open_price") or ob.get("last_price") or harga_close)
         last_px = int(ob.get("last_price") or harga_open)
 
+        persen_live = (
+            round(((last_px - harga_close) / harga_close) * 100, 2)
+            if harga_close > 0 and last_px > 0
+            else item.get("persen_live", 0)
+        )
+
+        item["harga_open"] = harga_open
+        item["harga_live"] = last_px
+        item["harga"] = last_px
+        item["price"] = last_px
+        item["last_price"] = last_px
+        item["harga_sekarang"] = last_px
+        item["persen_live"] = persen_live
+        item["live_updated_wib"] = jam_sync_wib
+
         if harga_open > int(item.get("max_beli_pagi", harga_close)):
             item["sinyal"] = "GAP MELEBIHI AREA"
-            item["harga_open"] = harga_open
-            item["harga_live"] = last_px
+            item["status_ready"] = "WAIT"
             item["status_gap"] = f"GAP UP SAAT OPEN ({harga_open} > {item['max_beli_pagi']})"
+            item["status_live_tpsl"] = "GAP MELEBIHI AREA"
+            item["probabilitas_label"] = "FILTERED (GAP UP)"
         elif harga_open <= int(item.get("cut_loss", 0)):
             item["sinyal"] = "FILTER OB DITAHAN"
-            item["harga_open"] = harga_open
-            item["harga_live"] = last_px
+            item["status_ready"] = "WAIT"
             item["status_gap"] = "MENYENTUH BATAS RISIKO SAAT OPEN"
+            item["status_live_tpsl"] = "FILTER OB DITAHAN"
+            item["probabilitas_label"] = "FILTERED (RISK)"
         else:
             skor_ob, ob_metrics = hitung_skor_orderbook(ob, harga_open)
-            skor_broksum = int(item.get("skor_broksum", 75))
+            skor_broksum = int(item.get("skor_broksum") or item.get("score_sinyal") or 78)
             skor_final = round((0.45 * skor_broksum) + (0.55 * skor_ob))
 
-            item["harga_open"] = harga_open
-            item["harga_live"] = last_px
+            item["skor_broksum"] = skor_broksum
             item["skor_orderbook"] = skor_ob
             item["skor_final"] = skor_final
+            item["score_sinyal"] = skor_final
             item["orderbook_metrics"] = ob_metrics
 
-            if skor_final >= 72 and skor_ob >= 60:
+            if skor_final >= MIN_HIGH_SCORE and skor_ob >= MIN_OB_SCORE:
                 item["sinyal"] = "MORNING FLOW"
-                item["status_gap"] = "DALAM AREA PANTAU"
+                item["status_ready"] = "READY"
+                item["probabilitas_label"] = f"READY • SCORE {skor_final}/100"
+                item["status_gap"] = "LAYAK BELI"
                 item["status_live_tpsl"] = "LIVE MARKET"
-            elif skor_final >= 60:
+            elif skor_final >= 65:
                 item["sinyal"] = "WATCHLIST"
+                item["status_ready"] = "WAIT"
+                item["probabilitas_label"] = f"WATCHLIST OB ({skor_final}/100)"
                 item["status_gap"] = f"PANTAU OB ({skor_ob}/100)"
                 item["status_live_tpsl"] = "LIVE MARKET"
             else:
                 item["sinyal"] = "FILTER OB DITAHAN"
+                item["status_ready"] = "WAIT"
+                item["probabilitas_label"] = f"FILTERED OB ({skor_ob}/100)"
                 item["status_gap"] = f"SKOR OB RENDAH ({skor_ob}/100)"
+                item["status_live_tpsl"] = "FILTER OB DITAHAN"
 
         fb_patch(f"bpjs_signals/daftar_sinyal/{idx}", item)
         any_updated = True
         print(f"[{ticker}] Status akhir: {item['sinyal']} | Skor Final: {item.get('skor_final', 0)}")
 
     ts_now = now_wib().isoformat()
-    fb_patch("bpjs_signals", {"updated_at": ts_now})
+    fb_patch(
+        "bpjs_signals",
+        {
+            "updated_at": ts_now,
+            "live_price_updated_at": ts_now,
+            "min_score_required": MIN_HIGH_SCORE,
+            "filter_policy": f"READY_AND_SCORE_{MIN_HIGH_SCORE}_PLUS",
+        },
+    )
+    fb_patch("bpjs_meta", {"last_ob_watch": ts_now})
+
     if any_updated and tgl_bursa:
         try:
-            fb_put(f"bpjs_history/{tgl_bursa}/daftar_sinyal", daftar_sinyal)
+            hist_node = fb_get(f"bpjs_history/{tgl_bursa}") or {}
+            preserved_scalp = [
+                x for x in (hist_node.get("daftar_sinyal") or [])
+                if isinstance(x, dict) and x.get("tipe_sinyal") == "SCALPING"
+            ]
+            fb_patch(
+                f"bpjs_history/{tgl_bursa}",
+                {
+                    "tanggal_bursa": tgl_bursa,
+                    "updated_at": ts_now,
+                    "daftar_sinyal": [*daftar_sinyal, *preserved_scalp],
+                },
+            )
         except Exception as e:
             print(f"[WARN] Gagal sinkronisasi hasil OB ke bpjs_history/{tgl_bursa}: {e}")
 
@@ -419,12 +651,27 @@ def detect_default_mode() -> str:
 
 
 if __name__ == "__main__":
+    auth_label = (
+        "Service Account OAuth2"
+        if FIREBASE_SERVICE_ACCOUNT
+        else ("Legacy Auth Secret" if FIREBASE_LEGACY_SECRET else "Unauthenticated")
+    )
+    print(
+        f"Start Morning OB Worker (CypherFlow) | WIB: {format_waktu_log_wib()} | "
+        f"Auth: {auth_label} | MinScore: {MIN_HIGH_SCORE} | MinOB: {MIN_OB_SCORE}"
+    )
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["warmup", "watch"], required=False, default=None)
     args = parser.parse_args()
 
     selected_mode = args.mode or detect_default_mode()
-    if selected_mode == "warmup":
-        run_warmup()
-    else:
-        run_watcher()
+    try:
+        if selected_mode == "warmup":
+            run_warmup()
+        else:
+            run_watcher()
+    except Exception as exc:
+        print(f"Morning OB Error: {exc}")
+        log_system_error("ERROR", "MORNING_OB", "cron_bpjs_morning_ob.py berhenti karena error", str(exc))
+        raise

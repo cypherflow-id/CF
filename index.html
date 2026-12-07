@@ -404,7 +404,6 @@
     @media (min-width: 640px) {
       .watchlist-row-main { padding: 1.1rem 1.35rem 0.9rem 1.35rem; }
     }
-    /* Susun Info Kiri & Harga Kanan sejajar rapi di baris 1, dan Chart melebar penuh di baris 2 agar lega & tidak tumpang tindih */
     .watchlist-row-main:has(> :nth-child(3)) > :nth-child(1) {
       grid-column: 1 / 2;
       grid-row: 1;
@@ -563,6 +562,18 @@
       border-radius: 0.4rem;
       flex-shrink: 0;
       background-color: #222732;
+    }
+
+    /* Market Shock Guard Banner & Trigger News Box */
+    .cf-shock-banner-card {
+      background: linear-gradient(155deg, rgba(136, 19, 55, 0.36) 0%, rgba(26, 30, 38, 0.98) 52%, rgba(18, 21, 26, 1) 100%);
+      border: 1.5px solid rgba(244, 63, 94, 0.62);
+      box-shadow: 0 20px 44px -16px rgba(244, 63, 94, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    .cf-trigger-news-box {
+      background-color: #12151A;
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      border-left: 4px solid #F43F5E;
     }
 
     /* News Card Image Styling (Berita & Makro + Catalyst News) */
@@ -767,7 +778,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js" onerror="window.__scriptLoadErrors.push('firebase-auth')"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js" onerror="window.__scriptLoadErrors.push('firebase-database')"></script>
 
-  <!-- Firebase RTDB Anti-Hang Timeout + Price/Level Self-Healing + Strict READY & High-Score (≥ 80) + News Image Guard -->
+  <!-- Firebase RTDB Anti-Hang Timeout + Price/Level Self-Healing + Market Shock Guard Passthrough + Strict READY & High-Score (≥ 80) + News Image Guard -->
   <script>
     (function () {
       if (typeof firebase === 'undefined' || !firebase.database || !firebase.database.Reference) return;
@@ -777,6 +788,22 @@
 
       window.__cfSignalMetaByTicker = window.__cfSignalMetaByTicker || {};
       window.__cfLatestNewsItems = window.__cfLatestNewsItems || [];
+
+      function isPayloadShockBlocked(obj) {
+        if (!obj || typeof obj !== 'object') return false;
+        var sev = String(obj.shock_level || obj.severity || '').toUpperCase();
+        return (
+          obj.block_signals === true ||
+          String(obj.block_signals).toLowerCase() === 'true' ||
+          Number(obj.block_signals) === 1 ||
+          obj.shock_halt === true ||
+          String(obj.shock_halt).toLowerCase() === 'true' ||
+          Number(obj.shock_halt) === 1 ||
+          sev === 'EXTREME' ||
+          sev === 'CRITICAL' ||
+          sev === 'HALT'
+        );
+      }
 
       function pickValidClientPrice() {
         for (var i = 0; i < arguments.length; i++) {
@@ -810,7 +837,6 @@
         return 0;
       }
 
-      // Normalisasi harga & level teknikal agar nilai 0 / 1 atau 50-53-50 tidak pernah muncul jika harga asli > 50
       function sanitizeSignalPrices(s) {
         if (!s || typeof s !== 'object') return s;
         var seriesPx = extractSeriesPrice(s);
@@ -915,33 +941,53 @@
         var cleanPath = String(pathStr || '').replace(/\/+$/, '');
 
         // 1. Morning Flow (/bpjs_signals)
-        if (/\/bpjs_signals$/i.test(cleanPath) && Array.isArray(val.daftar_sinyal)) {
-          var filteredMorning = val.daftar_sinyal
-            .filter(Boolean)
-            .map(function (rawS) {
-              var s = sanitizeSignalPrices(rawS);
-              var sc = computeClientScore(s, 'morning');
-              var gapOk = String(s.status_gap || '') !== 'LEWATI GAP';
-              var liveOk = String(s.status_live_tpsl || '') !== 'HIT SL' && String(s.status_live_tpsl || '') !== 'BATAS RISIKO';
-              var readyFlag = s.status_ready ? s.status_ready === 'READY' : ((s.sinyal === 'VALID BPJS' || Number(s.dominasi_top3 || 0) >= 35) && gapOk && liveOk);
-              var out = Object.assign({}, s, {
-                score_sinyal: sc,
-                status_ready: readyFlag && sc >= MIN_SCORE ? 'READY' : 'WAIT',
-                probabilitas_label: 'READY • CONFIDENCE ' + sc + '/100'
-              });
-              if (out.ticker) window.__cfSignalMetaByTicker[String(out.ticker).toUpperCase()] = out;
-              return out;
-            })
-            .filter(function (s) {
-              return (s.status_ready === 'READY' && s.score_sinyal >= MIN_SCORE) || s.status_live_tpsl === 'HIT TP' || s.status_live_tpsl === 'UJI RESISTANCE';
-            })
-            .sort(function (a, b) { return (b.score_sinyal || 0) - (a.score_sinyal || 0); });
+        if (/\/bpjs_signals$/i.test(cleanPath)) {
+          if (isPayloadShockBlocked(val)) {
+            return Object.assign({}, val, {
+              block_signals: true,
+              shock_halt: true,
+              shock_level: String(val.shock_level || val.severity || 'EXTREME').toUpperCase(),
+              daftar_sinyal: []
+            });
+          }
+          if (Array.isArray(val.daftar_sinyal)) {
+            var filteredMorning = val.daftar_sinyal
+              .filter(Boolean)
+              .map(function (rawS) {
+                var s = sanitizeSignalPrices(rawS);
+                var sc = computeClientScore(s, 'morning');
+                var gapOk = String(s.status_gap || '') !== 'LEWATI GAP';
+                var liveOk = String(s.status_live_tpsl || '') !== 'HIT SL' && String(s.status_live_tpsl || '') !== 'BATAS RISIKO';
+                var readyFlag = s.status_ready ? s.status_ready === 'READY' : ((s.sinyal === 'VALID BPJS' || Number(s.dominasi_top3 || 0) >= 35) && gapOk && liveOk);
+                var out = Object.assign({}, s, {
+                  score_sinyal: sc,
+                  status_ready: readyFlag && sc >= MIN_SCORE ? 'READY' : 'WAIT',
+                  probabilitas_label: 'READY • CONFIDENCE ' + sc + '/100'
+                });
+                if (out.ticker) window.__cfSignalMetaByTicker[String(out.ticker).toUpperCase()] = out;
+                return out;
+              })
+              .filter(function (s) {
+                return (s.status_ready === 'READY' && s.score_sinyal >= MIN_SCORE) || s.status_live_tpsl === 'HIT TP' || s.status_live_tpsl === 'UJI RESISTANCE';
+              })
+              .sort(function (a, b) { return (b.score_sinyal || 0) - (a.score_sinyal || 0); });
 
-          return Object.assign({}, val, { daftar_sinyal: filteredMorning });
+            return Object.assign({}, val, { daftar_sinyal: filteredMorning });
+          }
         }
 
         // 2. Intraday Momentum (/scalping_signals)
         if (/\/scalping_signals$/i.test(cleanPath)) {
+          if (!Array.isArray(val) && isPayloadShockBlocked(val)) {
+            return Object.assign({}, val, {
+              block_signals: true,
+              shock_halt: true,
+              shock_level: String(val.shock_level || val.severity || 'EXTREME').toUpperCase(),
+              daftar_scalping: [],
+              daftar_sinyal: [],
+              signals: []
+            });
+          }
           var processScalpArr = function (arr) {
             return arr
               .filter(Boolean)
@@ -1014,14 +1060,16 @@
           return copyInv;
         }
 
-        // 4. Berita & Makro (/bpjs_news) — Jamin setiap berita memiliki gambar
-        if (/\/bpjs_news$/i.test(cleanPath) && Array.isArray(val.berita_valid)) {
-          var fixedBerita = val.berita_valid.map(function (b) {
-            if (!b || typeof b !== 'object') return b;
-            var img = b.gambar || b.image || window.buildCfNewsFallbackImg(b.judul || b.title, b.sumber || 'IDX NEWS');
-            return Object.assign({}, b, { gambar: img, image: img });
-          });
-          window.__cfLatestNewsItems = fixedBerita;
+        // 4. Berita & Makro (/bpjs_news) — Jamin setiap berita memiliki gambar & teruskan status blokir
+        if (/\/bpjs_news$/i.test(cleanPath)) {
+          var fixedBerita = Array.isArray(val.berita_valid)
+            ? val.berita_valid.map(function (b) {
+                if (!b || typeof b !== 'object') return b;
+                var img = b.gambar || b.image || window.buildCfNewsFallbackImg(b.judul || b.title, b.sumber || 'IDX NEWS');
+                return Object.assign({}, b, { gambar: img, image: img });
+              })
+            : [];
+          if (fixedBerita.length > 0) window.__cfLatestNewsItems = fixedBerita;
           return Object.assign({}, val, { berita_valid: fixedBerita });
         }
 
@@ -1291,9 +1339,9 @@
         </div>
 
         <div class="bg-[#12151A] border border-[#2A303C] rounded-2xl p-3.5 space-y-1.5">
-          <span class="font-bold text-[#E5C17B] block">4. Filter Harga Cepat</span>
+          <span class="font-bold text-rose-400 block">4. Market Shock Guard (Blokir Otomatis)</span>
           <p class="text-slate-300">
-            Gunakan tombol <strong class="text-white">≤ Rp 200, ≤ Rp 500, ≤ Rp 1.000</strong> di bagian atas daftar saham untuk langsung menyaring harga saham sesuai modalmu.
+            Jika berita Wall Street atau makro global memicu risiko tinggi (<strong class="text-rose-300">EXTREME / BLOCK</strong>), sistem otomatis menyembunyikan daftar trade plan Morning & Intraday serta menampilkan berita pemicunya.
           </p>
         </div>
       </div>
@@ -1359,7 +1407,7 @@
             </div>
             <div class="min-w-0">
               <span class="text-xs font-extrabold text-white block">Panduan & Kamus Istilah</span>
-              <span class="text-[11px] text-slate-400 block truncate">Arti READY • Confidence ≥ 80, Resistance, ATR, HAKA & VWAP</span>
+              <span class="text-[11px] text-slate-400 block truncate">Arti READY • Confidence ≥ 80, Shock Guard, Resistance & ATR</span>
             </div>
           </div>
           <span class="text-slate-400 text-xs font-bold shrink-0">›</span>
@@ -1440,16 +1488,13 @@
 
   <!-- SCREEN 0: LIQUID GLASS & CINEMATIC REVEAL BOOT LOADER -->
   <section id="boot-loader" onclick="if(window.__cfAllowSplashSkip) window.__cfDismissSplashNow()" class="min-h-screen flex flex-col items-center justify-center p-5 gap-5 bg-[#050507]">
-    <!-- Ambient Lighting & Concentric Quantitative Radar Geometry -->
     <div class="cf-splash-aura-top"></div>
     <div class="cf-splash-aura"></div>
     <div class="cf-radar-ring cf-radar-ring-1"></div>
     <div class="cf-radar-ring cf-radar-ring-2"></div>
     <div class="cf-radar-ring cf-radar-ring-3"></div>
 
-    <!-- Center Liquid Glass Brand Showcase -->
     <div class="relative z-10 flex flex-col items-center justify-center gap-4 w-full max-w-sm">
-      <!-- Squircle Optical Glass App Icon -->
       <div class="cf-glass-icon-shell">
         <div class="cf-glass-icon-inner">
           <img src="./1796396306465.jpg"
@@ -1459,14 +1504,12 @@
         </div>
       </div>
 
-      <!-- Signature Liquid Glass Capsule (Blur-to-Sharp & Specular Light Sweep) -->
       <div class="cf-liquid-capsule">
         <span class="cf-eyebrow-reveal">STAR GROUP • IDX QUANT</span>
         <span class="cf-title-reveal">CypherFlow</span>
         <span class="cf-subcaption-reveal">HIGH PROBABILITY STOCK SCREENER</span>
       </div>
 
-      <!-- Live Session Status & Optical Progress Pill -->
       <div class="cf-status-pill">
         <div class="flex items-center gap-2">
           <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#10B981] animate-pulse"></span>
@@ -1490,7 +1533,7 @@
     </div>
   </section>
 
-  <!-- SCREEN 1: GOOGLE AUTH GATE -->
+  <!-- SCREEN 1: AUTH GATE -->
   <section id="auth-gate" class="hidden min-h-screen flex items-center justify-center p-4 bg-[#12151A] bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(212,175,106,0.14),transparent)]">
     <div class="bg-[#1A1E26] border border-[#2A303C] rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-5 shadow-2xl animate-card">
       <div class="flex items-center justify-between gap-3">
@@ -1509,7 +1552,6 @@
         <span class="px-2.5 py-1 rounded-lg bg-[#D4AF6A]/15 border border-[#D4AF6A]/35 text-[10px] font-mono font-bold text-[#D4AF6A]">SAHAM IDX</span>
       </div>
 
-      <!-- Diagnostic Warning Banner -->
       <div id="auth-timeout-notice" class="hidden bg-amber-950/60 border border-amber-500/40 rounded-2xl p-3.5 space-y-2">
         <p id="auth-timeout-text" class="text-[11px] text-amber-200 leading-relaxed font-mono">
           Koneksi database verifikasi lambat. Silakan klik tombol di bawah untuk menyegarkan sesi atau masuk ulang.
@@ -1533,7 +1575,6 @@
           </p>
         </div>
 
-        <!-- TAB SWITCHER: LOGIN / DAFTAR -->
         <div class="grid grid-cols-2 gap-1.5 bg-[#12151A] border border-[#2A303C] p-1.5 rounded-2xl">
           <button type="button" id="tab-auth-login" onclick="setAuthTab('login')"
             class="py-2.5 px-3 rounded-xl text-xs font-extrabold bg-[#D4AF6A] text-[#12151A] shadow transition">
@@ -1545,7 +1586,6 @@
           </button>
         </div>
 
-        <!-- CONTAINER PESAN ERROR VALIDASI -->
         <div id="auth-error-box" role="alert" class="hidden bg-rose-950/75 border border-rose-500/50 rounded-2xl p-3.5 flex items-start gap-2.5 animate-card">
           <svg class="w-4 h-4 text-rose-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
@@ -1557,7 +1597,6 @@
         </div>
 
         <form id="auth-form" onsubmit="event.preventDefault(); submitAuthForm();" class="space-y-3" novalidate>
-          <!-- INPUT NAMA LENGKAP (HANYA MODE DAFTAR) -->
           <div id="group-auth-nama" class="hidden">
             <label for="auth-input-nama" class="text-[11px] font-bold text-slate-300 block mb-1">Nama Lengkap <span class="text-rose-400">*</span></label>
             <input id="auth-input-nama" type="text" autocomplete="name" placeholder="Masukkan nama lengkap Anda"
@@ -1565,7 +1604,6 @@
               class="w-full bg-[#12151A] border border-[#2A303C] focus:border-[#D4AF6A] rounded-xl px-3.5 py-2.5 text-xs font-semibold text-white placeholder-slate-500 outline-none transition" />
           </div>
 
-          <!-- INPUT EMAIL (HANYA MODE DAFTAR) -->
           <div id="group-auth-email" class="hidden">
             <label for="auth-input-email" class="text-[11px] font-bold text-slate-300 block mb-1">Email Aktif <span class="text-rose-400">*</span></label>
             <input id="auth-input-email" type="email" autocomplete="email" placeholder="Contoh: nama@email.com"
@@ -1573,7 +1611,6 @@
               class="w-full bg-[#12151A] border border-[#2A303C] focus:border-[#D4AF6A] rounded-xl px-3.5 py-2.5 text-xs font-semibold text-white placeholder-slate-500 outline-none transition" />
           </div>
 
-          <!-- INPUT NOMOR HP (MODE LOGIN & DAFTAR) -->
           <div id="group-auth-hp">
             <label for="auth-input-hp" class="text-[11px] font-bold text-slate-300 block mb-1">Nomor HP / WhatsApp <span class="text-rose-400">*</span></label>
             <input id="auth-input-hp" type="tel" autocomplete="tel" placeholder="Contoh: 081234567890"
@@ -1581,7 +1618,6 @@
               class="w-full bg-[#12151A] border border-[#2A303C] focus:border-[#D4AF6A] rounded-xl px-3.5 py-2.5 text-xs font-mono font-semibold text-white placeholder-slate-500 outline-none transition" />
           </div>
 
-          <!-- INPUT PASSWORD (MODE LOGIN & DAFTAR) -->
           <div id="group-auth-password">
             <label for="auth-input-password" class="text-[11px] font-bold text-slate-300 block mb-1">Password <span class="text-rose-400">*</span></label>
             <div class="relative">
@@ -1708,7 +1744,6 @@
             <span id="pending-dot" class="hidden absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-rose-500"></span>
           </button>
 
-          <!-- Tombol Profil Pengguna (Saran, Panduan & Keluar Akun) -->
           <button type="button" id="btn-user-profile" onclick="bukaModalProfil()" title="Profil Pengguna, Panduan & Keluar" class="inline-flex items-center gap-1.5 bg-[#222732] hover:bg-[#2A303C] border border-[#D4AF6A]/45 text-white text-[11px] sm:text-xs font-bold pl-2 pr-2.5 sm:px-3 py-1.5 rounded-xl transition active:scale-95">
             <span id="navbar-avatar-dot" class="w-5 h-5 rounded-lg bg-[#D4AF6A]/20 border border-[#D4AF6A]/50 text-[#D4AF6A] text-[10px] font-extrabold flex items-center justify-center uppercase">
               U
@@ -1729,14 +1764,14 @@
       <section class="hidden md:block exec-card rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
           <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pilih Mode Pemindaian Saham (Filter Ketat: READY + Confidence ≥ 80):</span>
-          <span class="text-[11px] font-mono text-emerald-400 font-bold">HIGH PROBABILITY CONFLUENCE</span>
+          <span id="desktop-guard-status-pill" class="text-[11px] font-mono text-emerald-400 font-bold">HIGH PROBABILITY CONFLUENCE</span>
         </div>
 
         <div class="grid grid-cols-3 gap-2.5">
           <button type="button" onclick="gantiMenu('sinyal')" id="nav-sinyal" class="nav-tab flex flex-col items-start text-left border-l-4 border-[#D4AF6A] bg-[#222732] text-[#D4AF6A] p-3 rounded-xl border border-[#2A303C] transition">
             <div class="w-full flex items-center justify-between gap-2">
               <span class="tab-title text-sm font-extrabold">1. Morning Flow</span>
-              <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">READY • ≥80</span>
+              <span id="nav-badge-morning" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">READY • ≥80</span>
             </div>
             <span class="text-[11px] text-slate-300 mt-1 leading-snug">Hanya sinyal pagi berstatus READY dengan skor ≥ 80/100 (08:55–09:30).</span>
           </button>
@@ -1785,11 +1820,10 @@
         </div>
       </section>
 
-
       <!-- Global Macro Ticker Strip -->
       <section id="macro-strip" class="flex lg:grid lg:grid-cols-5 gap-2.5 overflow-x-auto no-scrollbar pb-0.5"></section>
 
-      <!-- MACRO RISK GUARD BANNER -->
+      <!-- GLOBAL MACRO RISK GUARD BANNER -->
       <section id="macro-guard-banner" class="hidden rounded-2xl p-4 sm:p-5 border space-y-2 animate-card"></section>
 
       <!-- VIEW 1: MORNING FLOW -->
@@ -1800,7 +1834,7 @@
             <div>
               <div class="flex items-center gap-2 flex-wrap">
                 <h2 class="text-base sm:text-lg font-extrabold text-white tracking-tight">Morning Flow — Radar Pembukaan Bursa</h2>
-                <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-mono font-extrabold text-emerald-300">
+                <span id="morning-mode-status-pill" class="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-mono font-extrabold text-emerald-300">
                   HANYA READY • CONFIDENCE ≥ 80
                 </span>
               </div>
@@ -1811,7 +1845,7 @@
             </span>
           </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+          <div id="morning-filter-controls" class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
             <div class="lg:col-span-7 flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
               <span class="text-[11px] font-bold text-slate-400 shrink-0">Harga:</span>
               <button type="button" data-price-btn="0" onclick="setFilterHarga(0)"
@@ -1883,11 +1917,14 @@
           </div>
         </section>
 
+        <!-- MARKET SHOCK GUARD BANNER + TRIGGER NEWS BOX (MORNING FLOW) -->
+        <section id="morning-shock-guard-box" class="hidden animate-card"></section>
+
         <!-- TOP PICKS / REKOMENDASI UTAMA -->
         <section id="box-rekomendasi-bpjs" class="space-y-3"></section>
 
         <!-- FULL-WIDTH WATCHLIST LIST -->
-        <section class="space-y-3">
+        <section id="morning-signals-section" class="space-y-3">
           <div class="flex items-center justify-between px-1">
             <div>
               <h3 class="text-base sm:text-lg font-extrabold text-white tracking-tight">Daftar Saham READY (Confidence ≥ 80)</h3>
@@ -1950,7 +1987,7 @@
               <div class="flex items-center gap-2 flex-wrap">
                 <span id="scalp-live-dot" class="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-ping"></span>
                 <h2 class="text-base sm:text-lg font-extrabold text-white">Intraday Momentum — Pemantau Pergerakan Harian (09:00 – 15:50 WIB)</h2>
-                <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-mono font-extrabold text-emerald-300">
+                <span id="intraday-mode-status-pill" class="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-mono font-extrabold text-emerald-300">
                   HANYA READY • CONFIDENCE ≥ 80
                 </span>
               </div>
@@ -1962,7 +1999,7 @@
             </div>
           </div>
 
-          <div class="pt-3 border-t border-[#2A303C] space-y-2.5">
+          <div id="intraday-filter-controls" class="pt-3 border-t border-[#2A303C] space-y-2.5">
             <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
               <button type="button" data-price-btn="0" onclick="setFilterHarga(0)"
                 class="price-preset-btn shrink-0 rounded-xl px-4 py-2 text-xs font-extrabold bg-[#D4AF6A] text-[#12151A] border border-[#D4AF6A] transition">
@@ -2002,9 +2039,12 @@
           </div>
         </div>
 
+        <!-- MARKET SHOCK GUARD BANNER + TRIGGER NEWS BOX (INTRADAY MOMENTUM) -->
+        <section id="intraday-shock-guard-box" class="hidden animate-card"></section>
+
         <section id="box-rekomendasi-scalp" class="space-y-3"></section>
 
-        <div class="space-y-3">
+        <div id="intraday-signals-section" class="space-y-3">
           <div class="flex items-center justify-between px-1">
             <div>
               <h3 class="text-base sm:text-lg font-extrabold text-white">Tape Scanner READY (Confidence ≥ 80)</h3>
@@ -2590,10 +2630,39 @@
   </script>
 
   <!-- Application Scripts -->
-  <script src="./app.js?v=20261207_v17" onerror="window.__scriptLoadErrors.push('app.js')"></script>
-  <script src="./bpjs.js?v=20261207_v17" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
-  <script src="./scalping.js?v=20261207_v17" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
-  <script src="./investment.js?v=20261207_v17" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
+  <script src="./app.js?v=20261207_v18" onerror="window.__scriptLoadErrors.push('app.js')"></script>
+  <script src="./bpjs.js?v=20261207_v18" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
+  <script src="./scalping.js?v=20261207_v18" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
+  <script src="./investment.js?v=20261207_v18" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
+
+  <!-- Post-Module Market Shock Guard Enforcer (Guarantees Morning & Intraday Cards Obey Firebase Block Status) -->
+  <script>
+    (function () {
+      function wrapWithShockGuard(fnName) {
+        if (typeof window[fnName] !== 'function') return;
+        var origFn = window[fnName];
+        if (origFn.__cfShockWrapped) return;
+        var wrapped = function () {
+          var res = origFn.apply(this, arguments);
+          if (typeof window.syncMarketShockGuardUI === 'function') {
+            window.syncMarketShockGuardUI();
+          }
+          return res;
+        };
+        wrapped.__cfShockWrapped = true;
+        window[fnName] = wrapped;
+      }
+
+      ['renderKartu', 'perbaruiTampilanSinyal', 'renderScalping', 'perbaruiTampilanScalping'].forEach(wrapWithShockGuard);
+
+      window.addEventListener('DOMContentLoaded', function () {
+        ['renderKartu', 'perbaruiTampilanSinyal', 'renderScalping', 'perbaruiTampilanScalping'].forEach(wrapWithShockGuard);
+        if (typeof window.syncMarketShockGuardUI === 'function') {
+          window.syncMarketShockGuardUI();
+        }
+      });
+    })();
+  </script>
 
   <!-- Visual & Data Self-Healing Enhancer: Fixes Price=1 / 50-53-50 DOM Artifacts, Enforces Score >= 80 & Injects READY Badges & Thumbnails -->
   <script>
@@ -2602,7 +2671,6 @@
         if (!row) return;
         var rowText = row.textContent || '';
 
-        // Ekstrak harga acuan yang valid dari metadata atau dari teks row (misal "237 (0.00%)" atau "VWAP 247")
         var validPx = 0;
         if (meta && Number(meta.harga_live) > 1) {
           validPx = Math.round(Number(meta.harga_live));
@@ -2620,7 +2688,6 @@
 
         if (validPx <= 1) return;
 
-        // 1. Perbaiki elemen angka harga utama yang tertulis "1" atau "Rp 1"
         var candidates = row.querySelectorAll('strong, span, div, p');
         candidates.forEach(function (el) {
           if (el.children.length > 0) return;
@@ -2630,7 +2697,6 @@
           }
         });
 
-        // 2. Perbaiki teks level teknikal yang terkunci di 50 / 53 / 50 jika harga asli > 50
         if (validPx > 50 && (rowText.indexOf('Area Pantau 50') !== -1 || rowText.indexOf('Max Beli 50') !== -1 || rowText.indexOf('TP 53') !== -1)) {
           var tick = validPx >= 5000 ? 25 : validPx >= 2000 ? 10 : validPx >= 500 ? 5 : validPx >= 200 ? 2 : 1;
           var roundTick = function (v) { return Math.max(50, Math.round(v / tick) * tick); };
@@ -2669,7 +2735,6 @@
             }
             var meta = ticker ? window.__cfSignalMetaByTicker[ticker] : null;
 
-            // Selalu jalankan penyembuhan harga 1 & level 50-53-50
             healRowPriceAndLevels(row, meta);
 
             if (row.dataset.cfEnhanced === '1') return;
@@ -2878,7 +2943,6 @@
         }, remaining);
       }
 
-      // Wrap app.js tampilkanLayar agar animasi masuk Liquid Glass tampil utuh sebelum dissolve mulus
       if (typeof window.tampilkanLayar === 'function') {
         var origTampilkanLayar = window.tampilkanLayar;
         window.tampilkanLayar = function (screenName) {

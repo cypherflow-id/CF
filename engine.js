@@ -1,5 +1,9 @@
 (async () => {
+  const crypto = require("crypto");
+
   const DB = (process.env.FIREBASE_DB_URL || "https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app").replace(/\/+$/, "");
+  const FIREBASE_SERVICE_ACCOUNT = (process.env.FIREBASE_SERVICE_ACCOUNT || "").trim();
+  const FIREBASE_LEGACY_SECRET = (process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_AUTH || "").trim();
   const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
   const CUSTOM_GEMINI_MODEL = (process.env.GEMINI_MODEL || "").trim();
   const MIN_HIGH_SCORE = Math.max(70, Math.min(95, Number(process.env.MIN_SIGNAL_SCORE || 80)));
@@ -9,6 +13,117 @@
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7"
   };
+
+  // =========================================================================
+  // FIREBASE REALTIME DATABASE OAUTH2 AUTHENTICATION (SERVICE ACCOUNT)
+  // =========================================================================
+  let cachedFirebaseToken = null;
+  let cachedFirebaseTokenExpiry = 0;
+
+  function base64UrlEncode(input) {
+    const buf = Buffer.isBuffer(input) ? input : Buffer.from(String(input), "utf8");
+    return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+
+  async function getFirebaseAccessToken() {
+    if (!FIREBASE_SERVICE_ACCOUNT) return null;
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (cachedFirebaseToken && nowSec < cachedFirebaseTokenExpiry - 60) {
+      return cachedFirebaseToken;
+    }
+
+    let sa;
+    try {
+      sa = JSON.parse(FIREBASE_SERVICE_ACCOUNT);
+    } catch (e) {
+      throw new Error(`FIREBASE_SERVICE_ACCOUNT bukan JSON valid: ${e.message}`);
+    }
+
+    if (!sa.client_email || !sa.private_key) {
+      throw new Error("FIREBASE_SERVICE_ACCOUNT tidak memiliki client_email atau private_key.");
+    }
+
+    const tokenUri = sa.token_uri || "https://oauth2.googleapis.com/token";
+    const header = { alg: "RS256", typ: "JWT" };
+    const claimSet = {
+      iss: sa.client_email,
+      sub: sa.client_email,
+      aud: tokenUri,
+      scope: "https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",
+      iat: nowSec,
+      exp: nowSec + 3600
+    };
+
+    const unsignedJwt = `${base64UrlEncode(JSON.stringify(header))}.${base64UrlEncode(JSON.stringify(claimSet))}`;
+    const signer = crypto.createSign("RSA-SHA256");
+    signer.update(unsignedJwt);
+    signer.end();
+    const signature = signer.sign(sa.private_key);
+    const signedJwt = `${unsignedJwt}.${base64UrlEncode(signature)}`;
+
+    const resp = await fetchWithTimeout(tokenUri, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer")}&assertion=${encodeURIComponent(signedJwt)}`
+    }, 12000);
+
+    const tokenData = await resp.json().catch(() => null);
+    if (!resp.ok || !tokenData?.access_token) {
+      throw new Error(`Gagal mendapatkan OAuth2 token Firebase (HTTP ${resp.status}): ${tokenData?.error_description || tokenData?.error || "unknown"}`);
+    }
+
+    cachedFirebaseToken = tokenData.access_token;
+    cachedFirebaseTokenExpiry = nowSec + Number(tokenData.expires_in || 3600);
+    return cachedFirebaseToken;
+  }
+
+  async function buildFirebaseRequest(pathWithQuery) {
+    const cleanPath = String(pathWithQuery || "").replace(/^\/+/, "");
+    const qIndex = cleanPath.indexOf("?");
+    const nodePath = qIndex >= 0 ? cleanPath.slice(0, qIndex) : cleanPath;
+    const existingQuery = qIndex >= 0 ? cleanPath.slice(qIndex + 1) : "";
+
+    const urlObj = new URL(`${DB}/${nodePath}.json`);
+    if (existingQuery) {
+      for (const [k, v] of new URLSearchParams(existingQuery).entries()) {
+        urlObj.searchParams.set(k, v);
+      }
+    }
+
+    const headers = { "Content-Type": "application/json" };
+    const oauthToken = await getFirebaseAccessToken();
+    if (oauthToken) {
+      headers["Authorization"] = `Bearer ${oauthToken}`;
+    } else if (FIREBASE_LEGACY_SECRET) {
+      urlObj.searchParams.set("auth", FIREBASE_LEGACY_SECRET);
+    }
+
+    return { url: urlObj.toString(), headers };
+  }
+
+  async function fbGet(pathWithQuery, timeoutMs = 10000) {
+    const { url, headers } = await buildFirebaseRequest(pathWithQuery);
+    const res = await fetchWithTimeout(url, { method: "GET", headers }, timeoutMs);
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Firebase GET ${pathWithQuery} gagal (HTTP ${res.status}): ${errText}`);
+    }
+    return res.json().catch(() => null);
+  }
+
+  async function fbWrite(path, method, data, timeoutMs = 15000) {
+    const { url, headers } = await buildFirebaseRequest(path);
+    const reqInit = { method, headers };
+    if (method !== "DELETE" && data !== undefined) {
+      reqInit.body = JSON.stringify(data);
+    }
+    const res = await fetchWithTimeout(url, reqInit, timeoutMs);
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Firebase ${method} ${path} gagal (HTTP ${res.status}): ${errText}`);
+    }
+    return res.json().catch(() => null);
+  }
 
   // Daftar Tokoh & Pengendali Bereputasi Bersih untuk Radar Insider / Smart Money Investment
   const TRUSTED_INSIDERS_FIGURES = [
@@ -172,25 +287,28 @@
     return `${String(p.hour).padStart(2, "0")}.${String(p.minute).padStart(2, "0")} WIB`;
   }
 
+  function isPreOpeningWindowWIB(dateObj = new Date()) {
+    const p = getWIBParts(dateObj);
+    const isWeekday = p.dayOfWeek >= 1 && p.dayOfWeek <= 5;
+    if (!isWeekday) return true;
+    return p.hour < 9 || (p.hour === 9 && p.minute < 2);
+  }
+
+  function isMorningObWatcherWindowWIB(dateObj = new Date()) {
+    const p = getWIBParts(dateObj);
+    const isWeekday = p.dayOfWeek >= 1 && p.dayOfWeek <= 5;
+    if (!isWeekday) return false;
+    const totalMinutes = p.hour * 60 + p.minute;
+    // Jendela aktif cron_bpjs_morning_ob.py (08:53 - 09:02 WIB) agar tidak terjadi race condition
+    return totalMinutes >= (8 * 60 + 53) && totalMinutes <= (9 * 60 + 2);
+  }
+
   // Thumbnail fallback SVG bersih agar kartu berita selalu memiliki visual yang rapi
   function buildMarketFallbackThumbnail(label = "MARKET UPDATE", tag = "IDX") {
     const safeLabel = String(label || "MARKET UPDATE").replace(/[<>&"']/g, "").slice(0, 34).toUpperCase();
     const safeTag = String(tag || "IDX").replace(/[<>&"']/g, "").slice(0, 12).toUpperCase();
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450" viewBox="0 0 800 450"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#12151A"/><stop offset="100%" stop-color="#1F2530"/></linearGradient><linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#B48A3E"/><stop offset="50%" stop-color="#D4AF6A"/><stop offset="100%" stop-color="#F3E5AB"/></linearGradient></defs><rect width="800" height="450" fill="url(#bg)"/><g stroke="#2A303C" stroke-width="1"><line x1="0" y1="90" x2="800" y2="90"/><line x1="0" y1="180" x2="800" y2="180"/><line x1="0" y1="270" x2="800" y2="270"/><line x1="0" y1="360" x2="800" y2="360"/></g><path d="M60 330 L210 280 L340 305 L510 190 L640 215 L740 125" fill="none" stroke="url(#gold)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="740" cy="125" r="8" fill="#10B981"/><rect x="48" y="44" width="140" height="34" rx="8" fill="#D4AF6A" fill-opacity="0.18" stroke="#D4AF6A"/><text x="118" y="66" text-anchor="middle" fill="#D4AF6A" font-family="sans-serif" font-size="14" font-weight="bold">${safeTag}</text><text x="48" y="395" fill="#F8FAFC" font-family="sans-serif" font-size="22" font-weight="bold">${safeLabel}</text><text x="752" y="395" text-anchor="end" fill="#D4AF6A" font-family="sans-serif" font-size="14" font-weight="bold">CYPHERFLOW • STAR GROUP</text></svg>`;
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
-  }
-
-  async function fbWrite(path, method, data) {
-    const res = await fetchWithTimeout(`${DB}/${path}.json`, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data)
-    }, 15000);
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`Firebase ${method} ${path} gagal (HTTP ${res.status}): ${errText}`);
-    }
-    return res.json().catch(() => null);
   }
 
   async function logSystemError(level, modul, pesan, detail = "") {
@@ -204,13 +322,13 @@
         timestamp: Date.now()
       });
 
-      const allErr = await fetchWithTimeout(`${DB}/bpjs_errors.json?shallow=true`, {}, 8000).then(r => r.json()).catch(() => null);
+      const allErr = await fbGet("bpjs_errors?shallow=true", 8000).catch(() => null);
       if (allErr && typeof allErr === "object") {
         const keys = Object.keys(allErr).sort();
         if (keys.length > 40) {
           const toDelete = keys.slice(0, keys.length - 40);
           await Promise.all(
-            toDelete.map(k => fetchWithTimeout(`${DB}/bpjs_errors/${k}.json`, { method: "DELETE" }, 8000).catch(() => null))
+            toDelete.map(k => fbWrite(`bpjs_errors/${k}`, "DELETE", undefined, 8000).catch(() => null))
           );
         }
       }
@@ -436,16 +554,45 @@
     if (relatedNews && relatedNews.dampak !== "GUNCANGAN") scoreExtra += 2;
     scoreExtra = Math.min(15, scoreExtra);
 
-    const totalScore = Math.min(99, Math.round(scoreDom + scoreVol + scoreMom + scoreExtra));
+    const calcScore = Math.min(99, Math.round(scoreDom + scoreVol + scoreMom + scoreExtra));
+    const hasPostObComposite = Number(cand.skor_final || 0) > 0;
+    const totalScore = hasPostObComposite ? Math.round(Number(cand.skor_final)) : calcScore;
+
+    const existingSinyal = String(cand.sinyal || "").toUpperCase();
+    const isRejectedByOb = ["FILTER OB DITAHAN", "BATAL ORDERBOOK", "GAP MELEBIHI AREA", "LEWATI GAP"].includes(existingSinyal);
+    const isDowngradedByOb = hasPostObComposite && existingSinyal === "WATCHLIST";
+    const isPreOpenRadar = !hasPostObComposite && (existingSinyal === "RADAR PRE-OPEN" || existingSinyal === "WATCHLIST PAGI" || isPreOpeningWindowWIB());
+
     const gapOk = openPx > 1 ? openPx <= maxEntry : String(cand.status_gap || "") !== "LEWATI GAP";
-    const liveOk = String(cand.status_live_tpsl || "") !== "HIT SL" && String(cand.status_live_tpsl || "") !== "BATAS RISIKO";
+    const liveOk = !isRejectedByOb && !isDowngradedByOb && String(cand.status_live_tpsl || "") !== "HIT SL" && String(cand.status_live_tpsl || "") !== "BATAS RISIKO";
     const isReady = px >= 50 && totalScore >= MIN_HIGH_SCORE && gapOk && liveOk;
+
+    let resolvedSinyal = isReady ? "MORNING FLOW" : "WATCHLIST";
+    if (isRejectedByOb) {
+      resolvedSinyal = existingSinyal;
+    } else if (isPreOpenRadar && isReady) {
+      resolvedSinyal = "RADAR PRE-OPEN";
+    } else if (existingSinyal === "MORNING FLOW" || existingSinyal === "VALID BPJS") {
+      resolvedSinyal = isReady ? existingSinyal : "WATCHLIST";
+    }
+
+    const probLabel = isRejectedByOb
+      ? `FILTERED OB (${totalScore}/100)`
+      : isDowngradedByOb
+        ? `WATCHLIST OB (${totalScore}/100)`
+        : isPreOpenRadar && isReady
+          ? `RADAR OB • SCORE ${totalScore}/100`
+          : isReady
+            ? `READY • SCORE ${totalScore}/100`
+            : `FILTERED (${totalScore}/100)`;
 
     return {
       score_sinyal: totalScore,
+      skor_broksum: Number(cand.skor_broksum || calcScore),
+      ...(hasPostObComposite ? { skor_final: totalScore } : {}),
       status_ready: isReady ? "READY" : "WAIT",
-      sinyal: isReady ? "VALID BPJS" : "WATCHLIST",
-      probabilitas_label: isReady ? `READY • SCORE ${totalScore}/100` : `FILTERED (${totalScore}/100)`,
+      sinyal: resolvedSinyal,
+      probabilitas_label: probLabel,
       ...(relatedNews ? { berita_terkait: relatedNews, berita_gambar: relatedNews.gambar } : {})
     };
   }
@@ -749,9 +896,7 @@
   async function archiveHitScalpingToHistory(todayStr, hitItems) {
     if (!Array.isArray(hitItems) || hitItems.length === 0) return;
     try {
-      const histToday = await fetchWithTimeout(`${DB}/bpjs_history/${todayStr}.json`, {}, 9000)
-        .then(r => r.json())
-        .catch(() => null);
+      const histToday = await fbGet(`bpjs_history/${todayStr}`, 9000).catch(() => null);
 
       const baseHist = histToday && typeof histToday === "object"
         ? histToday
@@ -817,19 +962,22 @@
 
   // =========================================================================
   // MODUL 1: MORNING FLOW SCANNER (BPJS_SIGNALS + FUNNEL 15 -> 5)
-  // Mengatasi masalah tab Morning Flow kosong saat pagi / update-08-wib.yml
+  // Menyiapkan kandidat RADAR PRE-OPEN sebelum 09:01 WIB agar dievaluasi Order Book
   // =========================================================================
   async function runMorningFlowScan(targetEod, macroResult, newsPool = [], forceOverwrite = false) {
     try {
-      const bpjsOld = await fetchWithTimeout(`${DB}/bpjs_signals.json`, {}, 10000)
-        .then(r => r.json())
-        .catch(() => null);
+      const bpjsOld = await fbGet("bpjs_signals", 10000).catch(() => null);
 
       const existingSignals = Array.isArray(bpjsOld?.daftar_sinyal) ? bpjsOld.daftar_sinyal.filter(Boolean) : [];
       const hasValidExistingForEod =
         bpjsOld?.tanggal_bursa === targetEod &&
         existingSignals.length > 0 &&
         existingSignals.some(s => pickValidPrice(s.harga_live, s.harga_close, s.entry) > 50);
+
+      if (!forceOverwrite && isMorningObWatcherWindowWIB()) {
+        console.log("Window 08:53–09:02 WIB aktif (Morning OB Watcher): runMorningFlowScan dilewati agar tidak menimpa hasil Order Book.");
+        return hasValidExistingForEod;
+      }
 
       if (hasValidExistingForEod && !forceOverwrite) {
         console.log(`Morning Flow untuk EOD ${targetEod} sudah tersedia (${existingSignals.length} emiten).`);
@@ -862,7 +1010,6 @@
           const rangeHl = Math.max(1, highPx - lowPx);
           const closeStrength = Math.min(1, Math.max(0, (closePx - lowPx) / rangeHl));
           const rvolVal = Number((d[4] || 1).toFixed(2));
-          // Estimasi dominasi pembeli HAKA dari posisi close dekat high & lonjakan RVOL
           const estDomTop3 = Math.min(68, Math.max(38, Math.round(36 + closeStrength * 18 + Math.min(14, rvolVal * 4))));
 
           return {
@@ -896,7 +1043,9 @@
         keterangan: `RVOL ${c.lonjakan_volume}x • Est. HAKA ${c.dominasi_top3}%`
       }));
 
+      const preOpenMode = isPreOpeningWindowWIB();
       const readyMorningList = [];
+
       for (const cand of rawRows.slice(0, 18)) {
         if (readyMorningList.length >= 6) break;
         const liveInfo = await fetchLiveStockData(cand.ticker, cand.harga_close);
@@ -929,8 +1078,11 @@
           nilai_transaksi_miliar: cand.nilai_transaksi_miliar,
           dominasi_top3: cand.dominasi_top3,
           vwap: pickValidPrice(cand.vwap, refPx),
-          status_gap: liveInfo.harga_open ? (liveInfo.harga_open <= plan.max_beli_pagi ? "LAYAK BELI" : "LEWATI GAP") : "MENUNGGU OPEN 09:00",
-          status_live_tpsl: liveInfo.harga_open ? "LIVE MARKET" : "MENUNGGU SESI",
+          sinyal: preOpenMode ? "RADAR PRE-OPEN" : "MORNING FLOW",
+          status_gap: preOpenMode
+            ? "MENUNGGU OB 09:01"
+            : (liveInfo.harga_open ? (liveInfo.harga_open <= plan.max_beli_pagi ? "LAYAK BELI" : "LEWATI GAP") : "MENUNGGU OPEN 09:00"),
+          status_live_tpsl: preOpenMode ? "RADAR PRE-OPEN" : (liveInfo.harga_open ? "LIVE MARKET" : "MENUNGGU SESI"),
           live_updated_wib: liveInfo.live_updated_wib,
           ...(liveInfo.riwayat_harga ? { riwayat_harga: liveInfo.riwayat_harga } : {}),
           ...(Array.isArray(liveInfo.intraday_series) ? { intraday_series: liveInfo.intraday_series } : {})
@@ -944,7 +1096,8 @@
         readyMorningList.push({
           ...draftSignal,
           ...readiness,
-          alasan: `[READY • Score ${readiness.score_sinyal}/100] Dominasi pembeli ${cand.dominasi_top3}%, volume ${cand.lonjakan_volume}x rata-rata, transaksi Rp ${cand.nilai_transaksi_miliar} M, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (RR ${plan.risk_reward_ratio}x).`
+          skor_broksum: readiness.score_sinyal,
+          alasan: `[${preOpenMode ? "RADAR OB" : "READY"} • Score ${readiness.score_sinyal}/100] Dominasi pembeli ${cand.dominasi_top3}%, volume ${cand.lonjakan_volume}x rata-rata, transaksi Rp ${cand.nilai_transaksi_miliar} M, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (RR ${plan.risk_reward_ratio}x).`
         });
       }
 
@@ -956,7 +1109,7 @@
         return false;
       }
 
-      const alasanSeleksi = `Menyaring ${funnelTop15.length} saham likuid BEI menjadi ${finalMorning.length} kandidat Morning Flow berstatus READY dengan Confidence ≥ ${MIN_HIGH_SCORE}/100 berdasarkan dominasi beli HAKA, relative volume, dan perhitungan level ATR14 dinamis.`;
+      const alasanSeleksi = `Menyaring ${funnelTop15.length} saham likuid BEI menjadi ${finalMorning.length} kandidat Morning Flow berstatus ${preOpenMode ? "RADAR PRE-OPEN" : "READY"} dengan Confidence ≥ ${MIN_HIGH_SCORE}/100 berdasarkan dominasi beli HAKA, relative volume, dan perhitungan level ATR14 dinamis.`;
 
       const bpjsPayload = {
         tanggal_bursa: targetEod,
@@ -972,9 +1125,7 @@
       await fbWrite("bpjs_signals", "PUT", bpjsPayload);
 
       // Arsipkan juga ke bpjs_history/{targetEod} sambil mempertahankan data scalping yang ada
-      const histNode = await fetchWithTimeout(`${DB}/bpjs_history/${targetEod}.json`, {}, 8000)
-        .then(r => r.json())
-        .catch(() => null);
+      const histNode = await fbGet(`bpjs_history/${targetEod}`, 8000).catch(() => null);
       const preservedScalp = Array.isArray(histNode?.daftar_sinyal)
         ? histNode.daftar_sinyal.filter(x => x && x.tipe_sinyal === "SCALPING")
         : [];
@@ -984,7 +1135,7 @@
         daftar_sinyal: [...finalMorning, ...preservedScalp]
       });
 
-      console.log(`SUKSES FIREBASE: ${finalMorning.length} sinyal Morning Flow READY (Score >= ${MIN_HIGH_SCORE}) tersimpan untuk EOD ${targetEod}.`);
+      console.log(`SUKSES FIREBASE: ${finalMorning.length} sinyal Morning Flow (${preOpenMode ? "RADAR PRE-OPEN" : "READY"}, Score >= ${MIN_HIGH_SCORE}) tersimpan untuk EOD ${targetEod}.`);
       return true;
     } catch (e) {
       console.warn("runMorningFlowScan gagal:", e.message);
@@ -1089,9 +1240,7 @@
   // Sinkronkan harga live Intraday, pertahankan HANYA yang READY + Score >= 80, arsipkan HIT TP/SL
   async function syncAndRotateScalpingSignals(isMarketHours, todayStr, newsPool = []) {
     try {
-      const scalpObj = await fetchWithTimeout(`${DB}/scalping_signals.json`, {}, 10000)
-        .then(r => r.json())
-        .catch(() => null);
+      const scalpObj = await fbGet("scalping_signals", 10000).catch(() => null);
 
       let scalpKey = "daftar_scalping";
       let currentList = [];
@@ -1157,9 +1306,7 @@
         await archiveHitScalpingToHistory(todayStr, newlyHitItems);
       }
 
-      const histToday = await fetchWithTimeout(`${DB}/bpjs_history/${todayStr}/scalping_sinyal.json`, {}, 8000)
-        .then(r => r.json())
-        .catch(() => null);
+      const histToday = await fbGet(`bpjs_history/${todayStr}/scalping_sinyal`, 8000).catch(() => null);
       if (Array.isArray(histToday)) {
         for (const h of histToday) {
           if (h?.ticker) excludeTickers.add(String(h.ticker).toUpperCase());
@@ -1200,13 +1347,17 @@
   async function refreshIntradayLivePrices(isMarketHours, todayStr, newsPool = []) {
     try {
       const [bpjsObj, invObj] = await Promise.all([
-        fetchWithTimeout(`${DB}/bpjs_signals.json`, {}, 10000).then(r => r.json()).catch(() => null),
-        fetchWithTimeout(`${DB}/investment_signals.json`, {}, 10000).then(r => r.json()).catch(() => null)
+        fbGet("bpjs_signals", 10000).catch(() => null),
+        fbGet("investment_signals", 10000).catch(() => null)
       ]);
 
       let updatedCount = 0;
+      const skipBpjsDuringObWindow = isMorningObWatcherWindowWIB();
+      if (skipBpjsDuringObWindow) {
+        console.log("Window 08:53–09:02 WIB aktif (Morning OB Watcher): pembaruan bpjs_signals dilewati agar tidak menimpa hasil Order Book.");
+      }
 
-      if (bpjsObj && Array.isArray(bpjsObj.daftar_sinyal) && bpjsObj.daftar_sinyal.length > 0) {
+      if (!skipBpjsDuringObWindow && bpjsObj && Array.isArray(bpjsObj.daftar_sinyal) && bpjsObj.daftar_sinyal.length > 0) {
         const refreshedSignals = await mapWithConcurrency(bpjsObj.daftar_sinyal, 3, async (sig) => {
           if (!sig || !sig.ticker) return sig;
           const refFallback = pickValidPrice(sig.harga_close, sig.close, sig.entry);
@@ -1222,9 +1373,7 @@
           updatedCount++;
           return {
             ...merged,
-            score_sinyal: Math.max(Number(sig.score_sinyal || 0), readiness.score_sinyal),
-            status_ready: readiness.status_ready,
-            probabilitas_label: readiness.probabilitas_label
+            ...readiness
           };
         });
 
@@ -1234,9 +1383,7 @@
         });
 
         if (bpjsObj.tanggal_bursa) {
-          const histNode = await fetchWithTimeout(`${DB}/bpjs_history/${bpjsObj.tanggal_bursa}.json`, {}, 8000)
-            .then(r => r.json())
-            .catch(() => null);
+          const histNode = await fbGet(`bpjs_history/${bpjsObj.tanggal_bursa}`, 8000).catch(() => null);
           const preservedScalp = Array.isArray(histNode?.daftar_sinyal)
             ? histNode.daftar_sinyal.filter(x => x && x.tipe_sinyal === "SCALPING")
             : [];
@@ -1310,7 +1457,15 @@
     const inputMode = (process.env.INPUT_MODE || "auto").trim();
     const isManualRun = process.env.IS_MANUAL === "true";
 
-    console.log(`Start Engine (BEI + Gemini Mode) | WIB: ${formatWaktuLogWIB()} | Mode: ${inputMode} | MinScore: ${MIN_HIGH_SCORE} | Manual: ${isManualRun}`);
+    const authModeLabel = FIREBASE_SERVICE_ACCOUNT
+      ? "Service Account OAuth2"
+      : (FIREBASE_LEGACY_SECRET ? "Legacy Auth Secret" : "Unauthenticated");
+
+    console.log(`Start Engine (CypherFlow BEI + Gemini) | WIB: ${formatWaktuLogWIB()} | Auth: ${authModeLabel} | Mode: ${inputMode} | MinScore: ${MIN_HIGH_SCORE} | Manual: ${isManualRun}`);
+
+    if (!FIREBASE_SERVICE_ACCOUNT) {
+      console.warn("Peringatan: FIREBASE_SERVICE_ACCOUNT belum diatur di environment. Gunakan FIREBASE_SERVICE_ACCOUNT untuk akses database terproteksi.");
+    }
 
     if (!GEMINI_API_KEY) {
       await logSystemError(
@@ -1322,7 +1477,7 @@
     }
 
     if (inputMode === "intraday") {
-      const cachedNews = await fetchWithTimeout(`${DB}/bpjs_news/berita_valid.json`, {}, 8000).then(r => r.json()).catch(() => []);
+      const cachedNews = await fbGet("bpjs_news/berita_valid", 8000).catch(() => []);
       await refreshIntradayLivePrices(isMarketHours, todayStr, Array.isArray(cachedNews) ? cachedNews : []);
       await fbWrite("bpjs_meta", "PATCH", {
         last_live_chart_sync: new Date().toISOString()
@@ -1485,9 +1640,9 @@
     }
 
     const [metaOldRaw, newsOldRaw, invOldRaw] = await Promise.all([
-      fetchWithTimeout(`${DB}/bpjs_meta.json`, {}, 10000).then(r => r.json()).catch(() => ({})),
-      fetchWithTimeout(`${DB}/bpjs_news.json`, {}, 10000).then(r => r.json()).catch(() => ({})),
-      fetchWithTimeout(`${DB}/investment_signals.json`, {}, 10000).then(r => r.json()).catch(() => ({}))
+      fbGet("bpjs_meta", 10000).catch(() => ({})),
+      fbGet("bpjs_news", 10000).catch(() => ({})),
+      fbGet("investment_signals", 10000).catch(() => ({}))
     ]);
 
     const metaOld = metaOldRaw || {};
@@ -1890,7 +2045,7 @@ Balas HANYA JSON murni:
     // 3. EVALUASI OTOMATIS RIWAYAT TP / SL
     async function evaluateHistoryTpSl() {
       try {
-        const histObj = await fetchWithTimeout(`${DB}/bpjs_history.json`, {}, 10000).then(r => r.json()).catch(() => null);
+        const histObj = await fbGet("bpjs_history", 10000).catch(() => null);
         if (!histObj || typeof histObj !== "object") return;
 
         const dateKeys = Object.keys(histObj).sort().slice(-7);
