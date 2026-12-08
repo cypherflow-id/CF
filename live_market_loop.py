@@ -8,7 +8,7 @@ import firebase_admin
 from firebase_admin import credentials, db
 from datetime import datetime, timezone, timedelta
 
-# Terhubung langsung ke Firebase Realtime Database (call you — STAR GROUP)
+# Terhubung langsung ke Firebase Realtime Database (CypherFlow — STAR GROUP)
 DB_URL = os.getenv(
     "FIREBASE_DB_URL",
     "https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app",
@@ -16,8 +16,13 @@ DB_URL = os.getenv(
 SERVICE_ACCOUNT_RAW = os.getenv("FIREBASE_SERVICE_ACCOUNT", "").strip()
 WIB = timezone(timedelta(hours=7))
 
+# Ambang Batas Circuit Breaker Real-Time
+IHSG_CRASH_PCT = -2.50       # Blokir total jika IHSG turun <= -2.50%
+IHSG_RECOVER_PCT = -1.80     # Buka blokir otomatis jika IHSG pulih > -1.80%
+AVG_STOCK_CRASH_PCT = -3.00  # Cadangan: rata-rata saham pantauan turun <= -3.00%
+
 if not SERVICE_ACCOUNT_RAW:
-    raise RuntimeError("Secret FIREBASE_DB_SECRET (FIREBASE_SERVICE_ACCOUNT) belum dipasang di GitHub Actions Secrets.")
+    raise RuntimeError("Secret FIREBASE_SERVICE_ACCOUNT belum dipasang di GitHub Actions Secrets.")
 
 if not firebase_admin._apps:
     cred_dict = json.loads(SERVICE_ACCOUNT_RAW)
@@ -48,6 +53,45 @@ def is_market_session():
     mins = now.hour * 60 + now.minute
     # Sesi 1 (08:55 - 12:05 WIB) & Sesi 2 (13:25 - 15:55 WIB)
     return (535 <= mins <= 725) or (805 <= mins <= 955)
+
+
+def fetch_live_ihsg():
+    """Ambil harga & perubahan persen real-time IHSG (^JKSE / COMPOSITE:IDX)."""
+    headers = get_headers()
+
+    # 1. Google Finance IHSG (COMPOSITE:IDX)
+    try:
+        r = requests.get("https://www.google.com/finance/quote/COMPOSITE:IDX", headers=headers, timeout=6)
+        if r.status_code == 200:
+            m_last = re.search(r'data-last-price="([0-9.]+)"', r.text)
+            m_prev = re.search(r'data-previous-close="([0-9.]+)"', r.text)
+            if m_last:
+                price = float(m_last.group(1))
+                prev = float(m_prev.group(1)) if m_prev else price
+                if price > 0 and prev > 0:
+                    pct = round(((price - prev) / prev) * 100, 2)
+                    return round(price, 2), round(prev, 2), pct
+    except Exception:
+        pass
+
+    # 2. Yahoo Finance Fallback (^JKSE)
+    try:
+        r = requests.get(
+            "https://query1.finance.yahoo.com/v8/finance/chart/%5EJKSE?range=1d&interval=1m",
+            headers=headers,
+            timeout=6,
+        )
+        if r.status_code == 200:
+            meta = r.json().get("chart", {}).get("result", [{}])[0].get("meta", {})
+            price = float(meta.get("regularMarketPrice", 0))
+            prev = float(meta.get("chartPreviousClose", price))
+            if price > 0 and prev > 0:
+                pct = round(((price - prev) / prev) * 100, 2)
+                return round(price, 2), round(prev, 2), pct
+    except Exception:
+        pass
+
+    return 0.0, 0.0, 0.0
 
 
 def fetch_live_idx(ticker):
@@ -154,6 +198,104 @@ def update_item_live_fields(item, price, prev, now_wib, ts_now, jam_str, preserv
             item["status_gap"] = "DALAM AREA PANTAU" if open_px <= max_entry else "GAP MELEBIHI AREA"
 
     append_intraday_point(item, now_wib, ts_now, price)
+    return pct
+
+
+def evaluate_realtime_circuit_breaker(ihsg_price, ihsg_pct, stock_pct_map, jam_str):
+    """
+    Evaluasi guncangan pasar real-time setiap 20 detik.
+    Langsung memblokir sinyal di Firebase jika IHSG atau rata-rata saham anjlok ekstrem.
+    """
+    pct_values = list(stock_pct_map.values())
+    avg_stock_pct = round(sum(pct_values) / len(pct_values), 2) if len(pct_values) >= 3 else 0.0
+
+    ihsg_triggered = (ihsg_price > 0 and ihsg_pct <= IHSG_CRASH_PCT)
+    basket_triggered = (len(pct_values) >= 3 and avg_stock_pct <= AVG_STOCK_CRASH_PCT)
+    is_crash = ihsg_triggered or basket_triggered
+
+    guard_ref = db.reference("macro_guard")
+    current_guard = guard_ref.get() or {}
+    triggered_by = str(current_guard.get("shock_triggered_by") or "")
+
+    if is_crash:
+        if ihsg_triggered:
+            headline = f"ALERT CIRCUIT BREAKER: IHSG Anjlok {ihsg_pct:.2f}% ke Level {ihsg_price:,.2f}"
+            reason = (
+                f"Penurunan tajam indeks IHSG ({ihsg_pct:.2f}%) melewati batas darurat {IHSG_CRASH_PCT:.1f}% "
+                f"pada pemantauan live 20 detik ({jam_str}). Seluruh rencana beli diblokir otomatis."
+            )
+        else:
+            headline = f"ALERT CIRCUIT BREAKER: Rata-Rata Saham Pantauan Turun {avg_stock_pct:.2f}%"
+            reason = (
+                f"Tekanan jual serentak terdeteksi pada saham pantauan (rata-rata {avg_stock_pct:.2f}%) "
+                f"pada feed live 20 detik ({jam_str}). Seluruh trade plan ditangguhkan sementara."
+            )
+
+        shock_payload = {
+            "shock_halt": True,
+            "block_signals": True,
+            "shock_level": "EXTREME",
+            "shock_headline": headline,
+            "shock_reason": reason,
+            "shock_source": "CypherFlow 20s Live Circuit Breaker",
+            "shock_summary": reason,
+            "shock_time": jam_str,
+            "shock_triggered_by": "LIVE_CIRCUIT_BREAKER",
+            "trigger_news": {
+                "judul": headline,
+                "sumber": "IDX Live Feed • Circuit Breaker 20s",
+                "ringkasan": reason,
+                "waktu": jam_str,
+                "link": ""
+            }
+        }
+
+        guard_ref.update(shock_payload)
+        db.reference("bpjs_signals").update({
+            "shock_halt": True,
+            "block_signals": True,
+            "shock_level": "EXTREME",
+            "shock_headline": headline,
+            "shock_reason": reason,
+            "shock_time": jam_str,
+        })
+        db.reference("scalping_signals").update({
+            "shock_halt": True,
+            "block_signals": True,
+            "shock_level": "EXTREME",
+            "shock_headline": headline,
+            "shock_reason": reason,
+            "shock_time": jam_str,
+        })
+        print(f"[{jam_str}] [CIRCUIT BREAKER AKTIF] {headline}")
+
+    else:
+        # Hanya buka blokir otomatis jika sebelumnya dikunci oleh Circuit Breaker & IHSG sudah pulih
+        if triggered_by == "LIVE_CIRCUIT_BREAKER":
+            recovered = (ihsg_price <= 0 or ihsg_pct > IHSG_RECOVER_PCT) and (avg_stock_pct > -2.0)
+            if recovered:
+                clear_payload = {
+                    "shock_halt": False,
+                    "block_signals": False,
+                    "shock_level": "NORMAL",
+                    "shock_headline": "",
+                    "shock_reason": "",
+                    "shock_summary": "",
+                    "shock_triggered_by": "",
+                    "trigger_news": None,
+                }
+                guard_ref.update(clear_payload)
+                db.reference("bpjs_signals").update({
+                    "shock_halt": False,
+                    "block_signals": False,
+                    "shock_level": "NORMAL",
+                })
+                db.reference("scalping_signals").update({
+                    "shock_halt": False,
+                    "block_signals": False,
+                    "shock_level": "NORMAL",
+                })
+                print(f"[{jam_str}] [CIRCUIT BREAKER PULIH] IHSG kembali normal ({ihsg_pct:.2f}%).")
 
 
 def sync_once():
@@ -161,6 +303,7 @@ def sync_once():
     jam_str = now_wib.strftime("%H:%M:%S WIB")
     ts_now = int(time.time())
     quote_cache = {}
+    stock_pct_map = {}
 
     def get_cached_quote(tk):
         clean_tk = tk.replace(".JK", "").strip().upper()
@@ -168,7 +311,16 @@ def sync_once():
             quote_cache[clean_tk] = fetch_live_idx(clean_tk)
         return quote_cache[clean_tk]
 
-    # 1. Sync Morning Flow (node database: bpjs_signals) — tetap menjaga skor_broksum & skor_orderbook BEI
+    # 0. Ambil IHSG Real-Time untuk evaluasi Circuit Breaker
+    ihsg_price, ihsg_prev, ihsg_pct = fetch_live_ihsg()
+    if ihsg_price > 0:
+        db.reference("macro_quotes/ihsg").update({
+            "price": ihsg_price,
+            "pct": ihsg_pct,
+            "updated_wib": jam_str,
+        })
+
+    # 1. Sync Morning Flow (bpjs_signals)
     bpjs_ref = db.reference("bpjs_signals")
     bpjs = bpjs_ref.get() or {}
     daftar_bpjs = bpjs.get("daftar_sinyal") or []
@@ -182,7 +334,8 @@ def sync_once():
             continue
         price, prev = get_cached_quote(tk)
         if price > 0:
-            update_item_live_fields(item, price, prev, now_wib, ts_now, jam_str, preserve_preopen=True)
+            pct = update_item_live_fields(item, price, prev, now_wib, ts_now, jam_str, preserve_preopen=True)
+            stock_pct_map[tk.upper()] = pct
             changed_bpjs = True
 
     if changed_bpjs:
@@ -191,7 +344,7 @@ def sync_once():
             "live_price_updated_at": datetime.now(timezone.utc).isoformat(),
         })
 
-    # 2. Sync Intraday Momentum / Tape Scanner (node database: scalping_signals)
+    # 2. Sync Intraday Momentum (scalping_signals)
     scalp_ref = db.reference("scalping_signals")
     scalp = scalp_ref.get() or {}
     daftar_scalp = scalp.get("daftar_scalping") or []
@@ -205,7 +358,8 @@ def sync_once():
             continue
         price, prev = get_cached_quote(tk)
         if price > 0:
-            update_item_live_fields(item, price, prev, now_wib, ts_now, jam_str, preserve_preopen=False)
+            pct = update_item_live_fields(item, price, prev, now_wib, ts_now, jam_str, preserve_preopen=False)
+            stock_pct_map[tk.upper()] = pct
             changed_scalp = True
 
     if changed_scalp:
@@ -215,7 +369,7 @@ def sync_once():
             "live_price_updated_at": datetime.now(timezone.utc).isoformat(),
         })
 
-    # 3. Sync Catalyst & Accum (node database: investment_signals)
+    # 3. Sync Catalyst & Accum (investment_signals)
     inv_ref = db.reference("investment_signals")
     inv = inv_ref.get() or {}
     daftar_inv = inv.get("daftar_investment") or []
@@ -229,7 +383,8 @@ def sync_once():
             continue
         price, prev = get_cached_quote(tk)
         if price > 0:
-            update_item_live_fields(item, price, prev, now_wib, ts_now, jam_str, preserve_preopen=False)
+            pct = update_item_live_fields(item, price, prev, now_wib, ts_now, jam_str, preserve_preopen=False)
+            stock_pct_map[tk.upper()] = pct
             changed_inv = True
 
     if changed_inv:
@@ -238,14 +393,17 @@ def sync_once():
             "live_price_updated_at": datetime.now(timezone.utc).isoformat(),
         })
 
-    if changed_bpjs or changed_scalp or changed_inv:
+    # 4. Jalankan Circuit Breaker Real-Time (20 Detik)
+    evaluate_realtime_circuit_breaker(ihsg_price, ihsg_pct, stock_pct_map, jam_str)
+
+    if changed_bpjs or changed_scalp or changed_inv or ihsg_price > 0:
         db.reference("bpjs_meta").update({
             "last_live_chart_sync": datetime.now(timezone.utc).isoformat(),
         })
 
     print(
-        f"[{jam_str}] call you — STAR GROUP Live Sync selesai "
-        f"(MorningFlow={changed_bpjs}, Intraday={changed_scalp}, Catalyst={changed_inv})"
+        f"[{jam_str}] CypherFlow Live Sync selesai | IHSG={ihsg_price} ({ihsg_pct:+.2f}%) | "
+        f"Morning={changed_bpjs}, Intraday={changed_scalp}, Catalyst={changed_inv}"
     )
 
 
