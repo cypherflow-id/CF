@@ -17,7 +17,7 @@ SERVICE_ACCOUNT_RAW = os.getenv("FIREBASE_SERVICE_ACCOUNT", "").strip()
 WIB = timezone(timedelta(hours=7))
 
 # Ambang Batas Circuit Breaker Real-Time
-IHSG_CRASH_PCT = 5.0       # Blokir total jika IHSG turun <= -2.50%
+IHSG_CRASH_PCT = -2.50       # Blokir total jika IHSG turun <= -2.50%
 IHSG_RECOVER_PCT = -1.80     # Buka blokir otomatis jika IHSG pulih > -1.80%
 AVG_STOCK_CRASH_PCT = -3.00  # Cadangan: rata-rata saham pantauan turun <= -3.00%
 
