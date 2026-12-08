@@ -3,15 +3,15 @@
    Auto-Update Cache untuk index.html, style.css & Modul JS
    ========================================================= */
 
-const CACHE_NAME = "cypherflow-stargroup-v1.1-20261205";
+const CACHE_NAME = "cypherflow-stargroup-v1.1-20261207";
 
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
-  "./app.js?v=20261205_v19",
-  "./bpjs.js?v=20261205_v19",
-  "./scalping.js?v=20261205_v19",
-  "./investment.js?v=20261205_v19",
+  "./app.js?v=20261207_v19",
+  "./bpjs.js?v=20261207_v19",
+  "./scalping.js?v=20261207_v19",
+  "./investment.js?v=20261207_v19",
   "./manifest.json",
   "./1796396306465.jpg"
 ];
