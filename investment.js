@@ -10,13 +10,38 @@ const INV_MAX_HOLD_MS = 180 * 24 * 60 * 60 * 1000;
 const INV_CLOSED_RETENTION_MS = 24 * 60 * 60 * 1000;
 let memoryLockedInvestmentMap = {};
 
+function normalisasiListInvestment(rawSource) {
+  if (Array.isArray(rawSource)) return rawSource.filter(Boolean);
+  if (rawSource && typeof rawSource === "object") {
+    return Object.entries(rawSource)
+      .map(([key, val]) => {
+        if (!val || typeof val !== "object") return null;
+        return {
+          ...val,
+          ticker: String(val.ticker || key || "").trim().toUpperCase()
+        };
+      })
+      .filter((item) => item && item.ticker);
+  }
+  return [];
+}
+
 function bacaVaultInvestment() {
   try {
-    const raw = localStorage.getItem(INV_LOCK_STORAGE_KEY) || localStorage.getItem(INV_LEGACY_STORAGE_KEY);
+    const rawNew = localStorage.getItem(INV_LOCK_STORAGE_KEY);
+    const rawLegacy = localStorage.getItem(INV_LEGACY_STORAGE_KEY);
+    const raw = rawNew || rawLegacy;
     if (!raw) return { ...memoryLockedInvestmentMap };
+
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       memoryLockedInvestmentMap = parsed;
+      // Migrasi otomatis dari legacy key ke key baru agar tidak hilang
+      if (!rawNew && rawLegacy) {
+        try {
+          localStorage.setItem(INV_LOCK_STORAGE_KEY, JSON.stringify(parsed));
+        } catch (e) {}
+      }
       return { ...parsed };
     }
   } catch (e) {}
@@ -33,7 +58,7 @@ function simpanVaultInvestment(mapObj) {
 function sinkronisasiKandidatInvestmentTerkunci(serverList = []) {
   const now = Date.now();
   const vault = bacaVaultInvestment();
-  const safeServerList = Array.isArray(serverList) ? serverList : [];
+  const safeServerList = normalisasiListInvestment(serverList);
 
   safeServerList.forEach((rawItem) => {
     const ticker = String(rawItem?.ticker || "").trim().toUpperCase();
@@ -50,8 +75,8 @@ function sinkronisasiKandidatInvestmentTerkunci(serverList = []) {
       status_kelayakan: (wasHigh || nowHigh)
         ? (nowHigh ? rawItem.status_kelayakan : existing.status_kelayakan)
         : (rawItem.status_kelayakan || existing?.status_kelayakan || "ACCUMULATE WATCH"),
-      tanggal_call: existing?.tanggal_call || rawItem.tanggal_call || investmentState.tanggal_bursa || "-",
-      jam_call: existing?.jam_call || rawItem.jam_call || formatWaktuWIB(investmentState.updated_at),
+      tanggal_call: existing?.tanggal_call || rawItem.tanggal_call || investmentState?.tanggal_bursa || "-",
+      jam_call: existing?.jam_call || rawItem.jam_call || (typeof formatWaktuWIB === "function" ? formatWaktuWIB(investmentState?.updated_at) : "-"),
       locked_since_ms: existing?.locked_since_ms || now,
       last_seen_server_ms: now,
       is_locked_vault: true
@@ -130,7 +155,7 @@ function sinkronisasiKandidatInvestmentTerkunci(serverList = []) {
 }
 
 function getDaftarInvestmentAktif() {
-  const listRaw = Array.isArray(investmentState.daftar_investment) ? investmentState.daftar_investment : [];
+  const listRaw = normalisasiListInvestment(investmentState?.daftar_investment);
   return sinkronisasiKandidatInvestmentTerkunci(listRaw);
 }
 
@@ -141,7 +166,7 @@ function buatBarisWatchlistInvestment(item, idx) {
 
   const rowKey = `inv_main_${item.ticker}`;
   const chartKey = `inv_chart_${item.ticker}_${idx}`;
-  const isOpenDetail = expandedCards.has(rowKey);
+  const isOpenDetail = typeof expandedCards !== "undefined" && expandedCards.has(rowKey);
 
   const livePx = Number(item.harga_live || item.harga_close || 0);
   const closePrev = Number(item.harga_close || livePx);
@@ -372,31 +397,33 @@ function renderInvestment(silentUpdate = false) {
   const katalisBox = document.getElementById("box-katalis-korporasi");
   if (!container) return;
 
-  const animClass = !silentUpdate && !renderedOnceFlags.inv ? " animate-card" : "";
-  const listServer = Array.isArray(investmentState.daftar_investment) ? investmentState.daftar_investment : [];
+  const animClass = !silentUpdate && !(typeof renderedOnceFlags !== "undefined" && renderedOnceFlags.inv) ? " animate-card" : "";
+  const listServer = normalisasiListInvestment(investmentState?.daftar_investment);
   const mergedList = sinkronisasiKandidatInvestmentTerkunci(listServer);
 
   if (badgeEl) badgeEl.textContent = String(mergedList.length);
 
   if (tglEl) {
-    const jamInv = formatWaktuWIB(investmentState.updated_at);
+    const jamInv = typeof formatWaktuWIB === "function" ? formatWaktuWIB(investmentState?.updated_at) : "-";
     const lockNote = listServer.length === 0 && mergedList.length > 0 ? " • Terkunci" : "";
-    tglEl.textContent = investmentState.tanggal_bursa && investmentState.tanggal_bursa !== "-"
+    tglEl.textContent = investmentState?.tanggal_bursa && investmentState.tanggal_bursa !== "-"
       ? `Acuan: ${investmentState.tanggal_bursa} • ${jamInv}${lockNote}`
-      : "Acuan: -";
+      : (mergedList.length > 0 ? `Vault Terkunci (${mergedList.length} emiten)` : "Acuan: -");
   }
 
+  const isShockHalt = Boolean(investmentState?.shock_halt || (typeof newsState !== "undefined" && newsState?.shock_halt));
+
   if (regimeEl) {
-    const reg = investmentState.macro_regime || newsState.regime || "NORMAL";
-    const rScore = investmentState.macro_risk_score || newsState.risk_score || 3;
+    const reg = investmentState?.macro_regime || (typeof newsState !== "undefined" && newsState?.regime) || "NORMAL";
+    const rScore = investmentState?.macro_risk_score || (typeof newsState !== "undefined" && newsState?.risk_score) || 3;
     regimeEl.textContent = `${reg} • RISK ${rScore}/10`;
-    regimeEl.className = (investmentState.shock_halt || newsState.shock_halt)
+    regimeEl.className = isShockHalt
       ? "self-start sm:self-center px-3 py-1 rounded-full text-[10px] font-mono font-bold bg-rose-500/15 text-rose-400 border border-rose-500/40 shrink-0"
       : "self-start sm:self-center px-3 py-1 rounded-full text-[10px] font-mono font-bold bg-[#1F1D18] text-[#D4AF6A] border border-[#3E3524] shrink-0";
   }
 
   if (stratEl) {
-    stratEl.textContent = investmentState.ringkasan_strategi || "Penyaringan emiten berbasis deteksi akumulasi smart money, jejak pengendali bereputasi bersih, katalis akuisisi, rights issue injeksi aset, dan pertumbuhan EPS (alat screener data).";
+    stratEl.textContent = investmentState?.ringkasan_strategi || "Penyaringan emiten berbasis deteksi akumulasi smart money, jejak pengendali bereputasi bersih, katalis akuisisi, rights issue injeksi aset, dan pertumbuhan EPS (alat screener data).";
   }
 
   const pilarFilterEl = document.getElementById("filter-inv-pilar");
@@ -407,46 +434,65 @@ function renderInvestment(silentUpdate = false) {
     pilarFilterEl.insertBefore(optInsider, pilarFilterEl.children[1] || null);
   }
 
-  const pilarFilter = pilarFilterEl?.value || "ALL";
-  const statusFilter = document.getElementById("filter-inv-status")?.value || "ALL";
+  const pilarFilter = String(pilarFilterEl?.value || "ALL").toUpperCase();
+  const statusFilter = String(document.getElementById("filter-inv-status")?.value || "ALL").toUpperCase();
+  const activeMaxHarga = typeof maxHargaFilter === "number" ? maxHargaFilter : 0;
 
   const filtered = mergedList.filter(item => {
     const harga = Number(item.harga_live || item.harga_close || 0);
-    const matchHarga = maxHargaFilter === 0 || (harga > 0 && harga <= maxHargaFilter);
-    const matchPilar = pilarFilter === "ALL" || String(item.pilar_utama || "").toUpperCase() === pilarFilter;
-    const matchStatus = statusFilter === "ALL" || String(item.status_kelayakan || "").toUpperCase() === statusFilter;
+    const matchHarga = activeMaxHarga === 0 || (harga > 0 && harga <= activeMaxHarga);
+
+    const itemPilar = String(item.pilar_utama || "").toUpperCase();
+    const matchPilar = pilarFilter === "ALL" || itemPilar === pilarFilter || itemPilar.includes(pilarFilter);
+
+    const itemStatus = String(item.status_kelayakan || "").toUpperCase();
+    const matchStatus =
+      statusFilter === "ALL" ||
+      itemStatus === statusFilter ||
+      (statusFilter.includes("HIGH") && itemStatus.includes("HIGH")) ||
+      (statusFilter.includes("ACCUM") && itemStatus.includes("ACCUM"));
+
     return matchHarga && matchPilar && matchStatus;
   });
 
-  setElText("count-investment-list", `${filtered.length} emiten`);
+  if (typeof setElText === "function") {
+    setElText("count-investment-list", `${filtered.length} emiten`);
+  }
 
-  if (investmentState.shock_halt || newsState.shock_halt) {
+  const shockBannerHtml = isShockHalt
+    ? `<div class="bg-rose-950/35 border border-rose-500/40 rounded-xl p-3 mb-3 flex items-center justify-between gap-2 flex-wrap">
+        <span class="text-[10px] font-mono font-bold text-rose-400">⚠ MACRO RISK GUARD AKTIF — Pemindaian baru ditahan, sinyal terkunci tetap dipantau.</span>
+      </div>`
+    : "";
+
+  if (isShockHalt && filtered.length === 0) {
     container.innerHTML = `
       <div class="bg-surface border border-rose-500/40 rounded-2xl p-8 text-center space-y-2">
         <span class="inline-block px-3 py-1 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30 text-[10px] font-mono font-bold">PEMINDAIAN DITAHAN — MACRO RISK GUARD</span>
         <p class="text-sm font-bold text-white">Pemindaian Catalyst & Accum Ditunda Sementara</p>
-        <p class="text-xs text-slate-400 max-w-lg mx-auto">${newsState.ringkasan_makro || "Terdeteksi volatilitas atau tekanan makro."}</p>
+        <p class="text-xs text-slate-400 max-w-lg mx-auto">${(typeof newsState !== "undefined" && newsState?.ringkasan_makro) || "Terdeteksi volatilitas atau tekanan makro."}</p>
       </div>`;
   } else if (filtered.length === 0) {
     container.innerHTML = `
       <div class="bg-surface border border-stroke rounded-2xl p-10 text-center space-y-2">
         <p class="text-sm font-bold text-slate-200">
-          ${maxHargaFilter > 0 ? `Tidak Ada Kandidat Catalyst & Accum dengan Harga ≤ ${formatIdr(maxHargaFilter)}` : "Belum Ada Kandidat Catalyst & Accum"}
+          ${activeMaxHarga > 0 ? `Tidak Ada Kandidat Catalyst & Accum dengan Harga ≤ ${formatIdr(activeMaxHarga)}` : "Belum Ada Kandidat Catalyst & Accum"}
         </p>
         <p class="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-          Ubah filter pilar/harga atau tunggu pembaruan jadwal berikutnya.
+          ${mergedList.length > 0 ? `Ada ${mergedList.length} sinyal terkunci namun tersembunyi oleh filter saat ini. Coba ubah filter ke ALL.` : "Ubah filter pilar/harga atau tunggu pembaruan jadwal berikutnya."}
         </p>
       </div>`;
   } else {
-    renderedOnceFlags.inv = true;
+    if (typeof renderedOnceFlags !== "undefined") renderedOnceFlags.inv = true;
     container.innerHTML = `
+      ${shockBannerHtml}
       <div class="watchlist-container${animClass}">
         ${filtered.map((item, idx) => buatBarisWatchlistInvestment(item, idx)).join("")}
       </div>`;
   }
 
   if (katalisBox) {
-    const newsCorp = Array.isArray(investmentState.katalis_berita_terdeteksi) ? investmentState.katalis_berita_terdeteksi : [];
+    const newsCorp = Array.isArray(investmentState?.katalis_berita_terdeteksi) ? investmentState.katalis_berita_terdeteksi : [];
     katalisBox.innerHTML = `
       <div class="flex items-center justify-between gap-2 border-b border-stroke pb-2.5">
         <div>
@@ -484,7 +530,7 @@ function salinPlanInvestment(ticker) {
     : null;
   const teks = [
     `CATALYST & ACCUM — CypherFlow (STAR GROUP)`,
-    `Terdeteksi: ${item.tanggal_call || investmentState.tanggal_bursa || '-'} (${item.jam_call || '-'})`,
+    `Terdeteksi: ${item.tanggal_call || investmentState?.tanggal_bursa || '-'} (${item.jam_call || '-'})`,
     `Emiten: ${item.ticker} [${item.status_kelayakan || 'ACCUMULATE WATCH'} • Skor ${item.skor_multibagger || 75}/100]`,
     `Pilar Katalis: ${item.label_pilar || item.pilar_utama || '-'}`,
     ...(insiderLine ? [insiderLine] : []),
