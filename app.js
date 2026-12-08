@@ -877,8 +877,8 @@ async function verifikasiDanMasukApp(user) {
   tampilkanLayar("app");
   mulaiListenersFirebase();
   sinkronkanLiveMarketClient();
-  if (liveSyncTimer) clearInterval(liveSyncTimer);
-  liveSyncTimer = setInterval(sinkronkanLiveMarketClient, 45000);
+   if (liveSyncTimer) clearInterval(liveSyncTimer);
+  liveSyncTimer = null;
 }
 
 function terapkanProfilKeUI(profile) {
@@ -1104,6 +1104,20 @@ function mulaiListenersFirebase() {
     newsState.shock_time = val.shock_time || val.last_news_sync || "";
     newsState.trigger_news = val.trigger_news || val.berita_pemicu || null;
     newsState.last_news_sync = val.last_news_sync || "-";
+
+     
+    if (Array.isArray(val.macro_quotes)) {
+      const petaMakro = { "IHSG": "ihsg", "USD/IDR": "usdidr", "NIKKEI 225": "nikkei" };
+      val.macro_quotes.forEach((q) => {
+        const key = petaMakro[String((q && q.name) || "").toUpperCase()];
+        const harga = Number(q && q.price);
+        if (key && harga > 0) {
+          macroQuoteState[key].price = harga;
+          macroQuoteState[key].pct = Number(q.change_pct) || 0;
+        }
+      });
+      renderMacroStrip();
+    }
 
     renderBerita();
     perbaruiTampilanSinyal();
@@ -1362,7 +1376,7 @@ function jalankanNativePrompt() {
 function renderMacroStrip() {
   const strip = document.getElementById("macro-strip");
   if (!strip) return;
-  const keys = ["ihsg", "usdidr", "gold", "oil", "nikkei"];
+    const keys = ["ihsg", "usdidr", "nikkei"];
   strip.innerHTML = keys
     .map((k) => {
       const item = macroQuoteState[k];
