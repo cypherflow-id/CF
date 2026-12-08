@@ -3,7 +3,7 @@
    - Autentikasi Firebase Email/Password berbasis Nomor HP + Email + Nama
    - Sinkronisasi Realtime Database (Morning Flow, Intraday, Catalyst, Log, Makro)
    - Market Shock Guard: Deteksi block_signals / shock_halt / shock_level EXTREME
-     dan blokir otomatis tampilan trade plan Morning & Intraday + kotak berita pemicu
+     dan blokir otomatis tampilan trade plan Morning, Intraday & Investment + berita pemicu
    - Admin Studio: Manajemen Pengguna & Kotak Masuk Kritik/Saran
    - Grafik Interaktif Lightweight Charts & PWA Installer
    ============================================================================ */
@@ -207,7 +207,7 @@ function showToast(msg, type = "info") {
 }
 
 /* ----------------------------------------------------------------------------
-   2. MARKET SHOCK GUARD & TRIGGER NEWS RESOLVER (MORNING & INTRADAY BLOCK)
+   2. MARKET SHOCK GUARD & TRIGGER NEWS RESOLVER (MORNING, INTRADAY & INVESTMENT)
    ---------------------------------------------------------------------------- */
 function isObjectShockBlocked(obj) {
   if (!obj || typeof obj !== "object") return false;
@@ -450,13 +450,18 @@ function buildShockGuardBannerHtml(shockInfo, sessionLabel) {
 function syncMarketShockGuardUI() {
   const morningShock = getMarketShockState("MORNING");
   const intradayShock = getMarketShockState("INTRADAY");
-  const anyShock = morningShock.blocked || intradayShock.blocked;
+  const investShock = getMarketShockState("INVESTMENT");
+  const anyShock = morningShock.blocked || intradayShock.blocked || investShock.blocked;
 
   // 1. Top Global Macro Guard Banner
   const topBanner = document.getElementById("macro-guard-banner");
   if (topBanner) {
     if (anyShock) {
-      const activeShock = morningShock.blocked ? morningShock : intradayShock;
+      const activeShock = morningShock.blocked
+        ? morningShock
+        : intradayShock.blocked
+        ? intradayShock
+        : investShock;
       const tNews = activeShock.triggerNews || {};
       topBanner.className =
         "rounded-2xl p-4 sm:p-5 border border-rose-500/60 bg-rose-950/65 text-rose-100 space-y-1.5 animate-card shadow-xl";
@@ -465,7 +470,7 @@ function syncMarketShockGuardUI() {
           <span class="px-2.5 py-0.5 rounded-md bg-rose-500/25 border border-rose-400/50 text-[10px] font-mono font-extrabold text-rose-200 uppercase">
             SHOCK HALT AKTIF • LEVEL ${escapeHtml(activeShock.shockLevel)}
           </span>
-          <span class="text-[10px] font-mono text-rose-300 font-bold">TRADE PLAN MORNING & INTRADAY DITANGGUHKAN</span>
+          <span class="text-[10px] font-mono text-rose-300 font-bold">TRADE PLAN DITANGGUHKAN</span>
         </div>
         <p class="text-xs sm:text-sm font-extrabold text-white">
           Tidak bisa eksekusi trade plan, market sedang terguncang — ${escapeHtml(tNews.judul || "Sentimen Risiko Ekstrem Wall Street / Global")}
@@ -883,7 +888,7 @@ async function verifikasiDanMasukApp(user) {
   tampilkanLayar("app");
   mulaiListenersFirebase();
   sinkronkanLiveMarketClient();
-   if (liveSyncTimer) clearInterval(liveSyncTimer);
+  if (liveSyncTimer) clearInterval(liveSyncTimer);
   liveSyncTimer = null;
 }
 
@@ -1111,7 +1116,6 @@ function mulaiListenersFirebase() {
     newsState.trigger_news = val.trigger_news || val.berita_pemicu || null;
     newsState.last_news_sync = val.last_news_sync || "-";
 
-     
     if (Array.isArray(val.macro_quotes)) {
       const petaMakro = { "IHSG": "ihsg", "USD/IDR": "usdidr", "NIKKEI 225": "nikkei" };
       val.macro_quotes.forEach((q) => {
@@ -1128,17 +1132,17 @@ function mulaiListenersFirebase() {
     renderBerita();
     perbaruiTampilanSinyal();
     perbaruiTampilanScalping();
+    if (typeof window.renderInvestment === "function") window.renderInvestment();
     syncMarketShockGuardUI();
   });
 
-  // 4. Dedicated Macro Guard Node (/macro_guard) — Opsional jika engine.js menulis ke path ini
-
-     // 3b. Catalyst & Accum (/investment_signals)
+  // 3b. Catalyst & Accum (/investment_signals)
   daftarListener("investment_signals", (val) => {
     if (!val || typeof val !== "object") return;
     const st = (window.investmentState = window.investmentState || {});
+    const blocked = isObjectShockBlocked(val);
     const list = Array.isArray(val.daftar_investment) ? val.daftar_investment : [];
-    st.daftar_investment = list.filter(Boolean);
+    st.daftar_investment = blocked ? [] : list.filter(Boolean);
     st.katalis_berita_terdeteksi = Array.isArray(val.katalis_berita_terdeteksi)
       ? val.katalis_berita_terdeteksi.filter(Boolean)
       : [];
@@ -1147,10 +1151,22 @@ function mulaiListenersFirebase() {
     st.macro_regime = val.macro_regime || "NORMAL";
     st.macro_risk_score = val.macro_risk_score != null ? val.macro_risk_score : 3;
     st.ringkasan_strategi = val.ringkasan_strategi || "";
-    st.shock_halt = Boolean(val.shock_halt);
+    st.block_signals = blocked;
+    st.shock_halt = blocked;
+    st.shock_level = String(val.shock_level || val.severity || (blocked ? "EXTREME" : "NORMAL")).toUpperCase();
+    st.shock_headline = val.shock_headline || "";
+    st.shock_reason = val.shock_reason || "";
+    st.shock_source = val.shock_source || "";
+    st.shock_summary = val.shock_summary || "";
+    st.shock_link = val.shock_link || "";
+    st.shock_image = val.shock_image || "";
+    st.shock_time = val.shock_time || val.updated_at || "";
+    st.trigger_news = val.trigger_news || val.berita_pemicu || null;
     if (typeof window.renderInvestment === "function") window.renderInvestment();
+    syncMarketShockGuardUI();
   });
-   
+
+  // 4. Dedicated Macro Guard Node (/macro_guard) — Opsional jika engine.js menulis ke path ini
   daftarListener("macro_guard", (val) => {
     if (!val || typeof val !== "object") {
       macroGuardState.block_signals = false;
@@ -1171,6 +1187,7 @@ function mulaiListenersFirebase() {
       macroGuardState.shock_time = val.shock_time || val.updated_at || "";
       macroGuardState.trigger_news = val.trigger_news || val.berita_pemicu || null;
     }
+    if (typeof window.renderInvestment === "function") window.renderInvestment();
     syncMarketShockGuardUI();
   });
 
@@ -1253,7 +1270,7 @@ function gantiMenu(menu) {
     }
   });
 
-  if (menu === "sinyal" || menu === "scalping") {
+  if (menu === "sinyal" || menu === "scalping" || menu === "investment") {
     syncMarketShockGuardUI();
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1401,7 +1418,7 @@ function jalankanNativePrompt() {
 function renderMacroStrip() {
   const strip = document.getElementById("macro-strip");
   if (!strip) return;
-    const keys = ["ihsg", "usdidr", "nikkei"];
+  const keys = ["ihsg", "usdidr", "nikkei"];
   strip.innerHTML = keys
     .map((k) => {
       const item = macroQuoteState[k];
@@ -1425,9 +1442,8 @@ function renderMacroStrip() {
 
 async function fetchYahooQuote(symbol) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=5m&range=1d`;
-  const proxyUrl = /raw?url=${encodeURIComponent(url)}`;
   try {
-    const res = await fetch(proxyUrl);
+    const res = await fetch(url);
     if (!res.ok) return null;
     const data = await res.json();
     const meta = data?.chart?.result?.[0]?.meta;
@@ -1442,22 +1458,6 @@ async function fetchYahooQuote(symbol) {
 }
 
 async function sinkronkanLiveMarketClient() {
-  const pairs = [
-    ["ihsg", "^JKSE"],
-    ["usdidr", "IDR=X"],
-    ["gold", "GC=F"],
-    ["oil", "CL=F"],
-    ["nikkei", "^N225"]
-  ];
-  await Promise.all(
-    pairs.map(async ([key, sym]) => {
-      const q = await fetchYahooQuote(sym);
-      if (q && q.price > 0) {
-        macroQuoteState[key].price = q.price;
-        macroQuoteState[key].pct = q.pct;
-      }
-    })
-  );
   renderMacroStrip();
 }
 
@@ -2167,6 +2167,7 @@ window.renderAdminMonitor = renderAdminMonitor;
 window.bukaModalChart = bukaModalChart;
 window.tutupModalChart = tutupModalChart;
 window.getMarketShockState = getMarketShockState;
+window.buildShockGuardBannerHtml = buildShockGuardBannerHtml;
 window.syncMarketShockGuardUI = syncMarketShockGuardUI;
 
 window.addEventListener("DOMContentLoaded", initCypherFlowApp);
