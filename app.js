@@ -8,7 +8,7 @@
    - Grafik Interaktif Lightweight Charts & PWA Installer
    ============================================================================ */
 
-const ADMIN_EMAIL = "bintangariwibowo45@gmail.com";
+const ADMIN_EMAIL = "bintanggggariiii0000@gmail.com";
 const ADMIN_WA_NUMBER = "6289531789261";
 const LOCK_KEY_BPJS = "cypherflow_lock_bpjs_v1";
 const LOCK_KEY_SCALP = "cypherflow_lock_scalp_v1";
