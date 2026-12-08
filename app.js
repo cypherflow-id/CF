@@ -1126,6 +1126,25 @@ function mulaiListenersFirebase() {
   });
 
   // 4. Dedicated Macro Guard Node (/macro_guard) — Opsional jika engine.js menulis ke path ini
+
+     // 3b. Catalyst & Accum (/investment_signals)
+  daftarListener("investment_signals", (val) => {
+    if (!val || typeof val !== "object") return;
+    const st = (window.investmentState = window.investmentState || {});
+    const list = Array.isArray(val.daftar_investment) ? val.daftar_investment : [];
+    st.daftar_investment = list.filter(Boolean);
+    st.katalis_berita_terdeteksi = Array.isArray(val.katalis_berita_terdeteksi)
+      ? val.katalis_berita_terdeteksi.filter(Boolean)
+      : [];
+    st.tanggal_bursa = val.tanggal_bursa || "-";
+    st.updated_at = val.updated_at || "-";
+    st.macro_regime = val.macro_regime || "NORMAL";
+    st.macro_risk_score = val.macro_risk_score != null ? val.macro_risk_score : 3;
+    st.ringkasan_strategi = val.ringkasan_strategi || "";
+    st.shock_halt = Boolean(val.shock_halt);
+    if (typeof window.renderInvestment === "function") window.renderInvestment();
+  });
+   
   daftarListener("macro_guard", (val) => {
     if (!val || typeof val !== "object") {
       macroGuardState.block_signals = false;
