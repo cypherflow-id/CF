@@ -1,21 +1,97 @@
-name: CypherFlow — STAR GROUP | Live IDX Market & Chart Updater
+name: CypherFlow — STAR GROUP | Macro News & Signal Engine
 
 on:
-  workflow_dispatch:
   schedule:
-    # Sesi 1 (09:00, 10:00, 11:00 WIB -> 02:00, 03:00, 04:00 UTC)
-    # Sesi 2 (13:30, 14:30, 15:30 WIB -> 06:30, 07:30, 08:30 UTC)
-    - cron: "0 2,3,4 * * 1-5"
-    - cron: "30 6,7,8 * * 1-5"
+    # 1. Jadwal Utama Sinyal & Makro Pagi (07:45 WIB = 00:45 UTC, Senin - Jumat)
+    - cron: '45 0 * * 1-5'
+    # 2. Cadangan Sinyal Pagi (08:15 WIB = 01:15 UTC -> otomatis skip jika 07:45 sudah sukses)
+    - cron: '15 1 * * 1-5'
+    # 3. BPJS Morning Tahap 1: Pemanasan Token API OB & Cek Macro Risk Guard (08:40 WIB = 01:40 UTC, Senin - Jumat)
+    - cron: '40 1 * * 1-5'
+    # 4. BPJS Morning Tahap 2: Watcher IEP/IEV & HAKA/HAKI 09:00-09:01:30 (08:54 WIB = 01:54 UTC, Senin - Jumat)
+    - cron: '54 1 * * 1-5'
+    # 5. Update Berita & Harga Live Saat Jam Bursa (09:20 - 16:20 WIB = 02:20 - 09:20 UTC, Senin - Jumat)
+    - cron: '20 2-9 * * 1-5'
+    # 6. BPJS EOD Sore: Seleksi Kandidat WATCHLIST PAGI & Simpan skor_broksum (18:30 WIB = 11:30 UTC, Senin - Jumat)
+    - cron: '30 11 * * 1-5'
+    # 7. Update Berita & Makro Luar Jam Bursa (07:20 WIB & 17:20 - 00:20 WIB, Senin - Jumat)
+    - cron: '20 0,10-17 * * 1-5'
+    # 8. Update Berita Akhir Pekan (09:20, 13:20, 17:20, 21:20 WIB, Sabtu - Minggu)
+    - cron: '20 2,6,10,14 * * 6,0'
 
-concurrency:
-  group: cypherflow-live-market-loop
-  cancel-in-progress: false
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Mode eksekusi (full / auto / investment / intraday / news_only / bpjs_eod / bpjs_morning)'
+        required: false
+        default: 'full'
+
+env:
+  MIN_SIGNAL_SCORE: '80'
+  MIN_OB_SCORE: '60'
 
 jobs:
-  live-loop:
+  # JOB 1: Engine Utama Node.js (Berita, Makro, Morning Flow, Intraday, Catalyst & Accum, Log)
+  run-engine:
+    if: >-
+      (github.event_name == 'schedule' &&
+       github.event.schedule != '30 11 * * 1-5' &&
+       github.event.schedule != '40 1 * * 1-5' &&
+       github.event.schedule != '54 1 * * 1-5') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.event.inputs.mode != 'bpjs_eod' &&
+       github.event.inputs.mode != 'bpjs_morning')
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 10
+    concurrency:
+      group: star-group-node-engine
+      cancel-in-progress: false
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Jalankan Engine
+        env:
+          INPUT_MODE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode || 'auto' }}
+          IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+        run: |
+          ENGINE_PATH=$(find . -maxdepth 3 -name "engine.js" | head -n 1)
+          if [ -z "$ENGINE_PATH" ]; then
+            echo "WARNING: File engine.js belum di-upload ke repository ini, step dilewati sementara."
+            exit 0
+          fi
+          echo "Menjalankan $ENGINE_PATH ..."
+          node "$ENGINE_PATH"
+
+  # JOB 2: Mesin BPJS Python (EOD 18:30 WIB & Morning OrderBook 08:40 / 08:54 WIB)
+  run-bpjs:
+    needs: [run-engine]
+    if: >-
+      always() &&
+      ((github.event_name == 'schedule' &&
+        (github.event.schedule == '30 11 * * 1-5' ||
+         github.event.schedule == '40 1 * * 1-5' ||
+         github.event.schedule == '54 1 * * 1-5')) ||
+       (github.event_name == 'workflow_dispatch' &&
+        (github.event.inputs.mode == 'bpjs_eod' ||
+         github.event.inputs.mode == 'bpjs_morning' ||
+         github.event.inputs.mode == 'full' ||
+         github.event.inputs.mode == 'auto')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: star-group-bpjs-engine
+      cancel-in-progress: false
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -23,13 +99,66 @@ jobs:
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: '3.11'
 
-      - name: Install Dependencies
-        run: pip install requests firebase-admin
+      - name: Install Dependencies Python
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests
+          REQ_PATH=$(find . -maxdepth 3 -name "requirements.txt" | head -n 1)
+          if [ -n "$REQ_PATH" ]; then
+            pip install -r "$REQ_PATH"
+          fi
 
-      - name: Run 20s Live IDX Price & Chart Loop
+      - name: Jalankan BPJS EOD Sore (18:30 WIB)
+        if: >-
+          github.event.schedule == '30 11 * * 1-5' ||
+          (github.event_name == 'workflow_dispatch' &&
+           (github.event.inputs.mode == 'bpjs_eod' ||
+            github.event.inputs.mode == 'full' ||
+            github.event.inputs.mode == 'auto'))
+        continue-on-error: true
         env:
+          IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: python live_market_loop.py
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          EOD_PY=$(find . -maxdepth 3 -name "cron_bpjs_eod.py" | head -n 1)
+          if [ -z "$EOD_PY" ]; then
+            echo "INFO: cron_bpjs_eod.py belum ada di repo, dilewati (sudah ditangani engine.js)."
+            exit 0
+          fi
+          python "$EOD_PY"
+
+      - name: Jalankan BPJS Morning OrderBook (08:40 & 08:54 WIB)
+        if: >-
+          github.event.schedule == '40 1 * * 1-5' ||
+          github.event.schedule == '54 1 * * 1-5' ||
+          (github.event_name == 'workflow_dispatch' &&
+           (github.event.inputs.mode == 'bpjs_morning' ||
+            github.event.inputs.mode == 'full' ||
+            github.event.inputs.mode == 'auto'))
+        continue-on-error: true
+        env:
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
+          MIN_OB_SCORE: ${{ env.MIN_OB_SCORE }}
+          ORDERBOOK_API_URL: ${{ secrets.ORDERBOOK_API_URL }}
+          ORDERBOOK_API_TOKEN: ${{ secrets.ORDERBOOK_API_TOKEN }}
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          MORNING_PY=$(find . -maxdepth 3 -name "cron_bpjs_morning_ob.py" | head -n 1)
+          if [ -z "$MORNING_PY" ]; then
+            echo "INFO: cron_bpjs_morning_ob.py belum ada di repo, dilewati (sudah ditangani engine.js)."
+            exit 0
+          fi
+          if [ "${{ github.event.schedule }}" = "40 1 * * 1-5" ]; then
+            python "$MORNING_PY" --mode warmup
+          else
+            python "$MORNING_PY" --mode watch
+          fi
