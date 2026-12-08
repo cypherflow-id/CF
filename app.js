@@ -1419,7 +1419,7 @@ function renderMacroStrip() {
 
 async function fetchYahooQuote(symbol) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=5m&range=1d`;
-  const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+  const proxyUrl = /raw?url=${encodeURIComponent(url)}`;
   try {
     const res = await fetch(proxyUrl);
     if (!res.ok) return null;
