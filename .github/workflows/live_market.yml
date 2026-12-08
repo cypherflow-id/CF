@@ -1,4 +1,4 @@
-name: CypherFlow — STAR GROUP | Live IDX Market Updater
+name: call you — STAR GROUP | Live IDX Market & Chart Updater
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
     - cron: "30 6,7,8 * * 1-5"
 
 concurrency:
-  group: cypherflow-live-market-loop
+  group: call-you-live-market-loop
   cancel-in-progress: false
 
 jobs:
@@ -28,8 +28,8 @@ jobs:
       - name: Install Dependencies
         run: pip install requests firebase-admin
 
-      - name: Run 20s Live IDX Price Loop (CypherFlow)
+      - name: Run 20s Live IDX Price & Chart Loop
         env:
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_DB_SECRET }}
         run: python live_market_loop.py
