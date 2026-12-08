@@ -293,7 +293,13 @@ function extractTriggerNewsFromSource(srcObj) {
 
 function getMarketShockState(channel = "MORNING") {
   const ch = String(channel || "MORNING").toUpperCase();
-  const channelObj = ch === "INTRADAY" ? scalpState : appState;
+  const invObj = typeof investmentState !== "undefined" ? investmentState : window.investmentState;
+  const channelObj =
+    ch === "INTRADAY"
+      ? scalpState
+      : ch === "INVESTMENT"
+      ? invObj
+      : appState;
 
   const channelBlocked = isObjectShockBlocked(channelObj);
   const newsBlocked = isObjectShockBlocked(newsState);
