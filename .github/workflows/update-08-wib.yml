@@ -11,7 +11,7 @@ on:
     # 4. BPJS Morning Tahap 2: Watcher IEP/IEV & HAKA/HAKI 09:00-09:01:30 (08:54 WIB = 01:54 UTC, Senin - Jumat)
     - cron: '54 1 * * 1-5'
     # 5. Update Berita & Harga Live Saat Jam Bursa (09:20 - 16:20 WIB = 02:20 - 09:20 UTC, Senin - Jumat)
-    - cron: - cron: '*/10 1-9 * * 1-5'
+    - cron: '*/10 1-9 * * 1-5'
     # 6. BPJS EOD Sore: Seleksi Kandidat WATCHLIST PAGI & Simpan skor_broksum (18:30 WIB = 11:30 UTC, Senin - Jumat)
     - cron: '30 11 * * 1-5'
     # 7. Update Berita & Makro Luar Jam Bursa (07:20 WIB & 17:20 - 00:20 WIB, Senin - Jumat)
