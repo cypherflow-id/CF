@@ -804,7 +804,7 @@
         sev === 'HALT'
       );
       if (!flagged) return false;
-      var reasonTxt = String(obj.shock_reason || obj.alasan_blokir || obj.headline || '').toUpperCase();
+      var reasonTxt = [obj.shock_headline, obj.shock_reason, obj.shock_source, obj.alasan_blokir, obj.headline].join(' ').toUpperCase();
       if (reasonTxt.indexOf('CIRCUIT BREAKER') !== -1) {
         var wibNow = new Date(Date.now() + 7 * 3600 * 1000);
         var wibDay = wibNow.getUTCDay();
