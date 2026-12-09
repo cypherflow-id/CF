@@ -1044,7 +1044,7 @@
       }));
 
       const preOpenMode = isPreOpeningWindowWIB();
-      const readyMorningList = [];
+      const trendMap = await fetchTrendFeatures(rawRows.slice(0, 18).map(c => c.ticker));
 
       for (const cand of rawRows.slice(0, 18)) {
         if (readyMorningList.length >= 6) break;
@@ -1097,6 +1097,7 @@
           ...draftSignal,
           ...readiness,
           skor_broksum: readiness.score_sinyal,
+          fitur_tren: trendMap[cand.ticker] || null,
           alasan: `[${preOpenMode ? "RADAR OB" : "READY"} • Score ${readiness.score_sinyal}/100] Dominasi pembeli ${cand.dominasi_top3}%, volume ${cand.lonjakan_volume}x rata-rata, transaksi Rp ${cand.nilai_transaksi_miliar} M, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (RR ${plan.risk_reward_ratio}x).`
         });
       }
