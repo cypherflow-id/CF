@@ -956,14 +956,17 @@
               .map(function (rawS) {
                 var s = sanitizeSignalPrices(rawS);
                 var sc = computeClientScore(s, 'morning');
-                var gapOk = String(s.status_gap || '') !== 'LEWATI GAP';
-                var liveOk = String(s.status_live_tpsl || '') !== 'HIT SL' && String(s.status_live_tpsl || '') !== 'BATAS RISIKO';
-                var readyFlag = s.status_ready ? s.status_ready === 'READY' : ((s.sinyal === 'VALID BPJS' || Number(s.dominasi_top3 || 0) >= 35) && gapOk && liveOk);
-                var out = Object.assign({}, s, {
-                  score_sinyal: sc,
-                  status_ready: readyFlag && sc >= MIN_SCORE ? 'READY' : 'WAIT',
-                  probabilitas_label: 'READY • CONFIDENCE ' + sc + '/100'
-                });
+                var batalList = ['LEWATI GAP', 'GAP MELEBIHI AREA', 'BATAL ORDERBOOK', 'FILTER OB DITAHAN', 'AVOID'];
+              var gapOk = batalList.indexOf(String(s.status_gap || '').toUpperCase()) === -1 && batalList.indexOf(String(s.sinyal || '').toUpperCase()) === -1;
+              var liveOk = String(s.status_live_tpsl || '') !== 'HIT SL' && String(s.status_live_tpsl || '') !== 'BATAS RISIKO';
+              var sumberData = String(s.sumber_data || (s.has_live_ob === true ? 'asli' : 'est.')).toLowerCase();
+              var readyFlag = s.status_ready ? s.status_ready === 'READY' : ((s.sinyal === 'VALID BPJS' || Number(s.dominasi_top3 || 0) >= 35) && gapOk && liveOk);
+              var out = Object.assign({}, s, {
+                sumber_data: sumberData,
+                score_sinyal: sc,
+                status_ready: readyFlag && sc >= MIN_SCORE ? 'READY' : 'WAIT',
+                probabilitas_label: 'READY • CONFIDENCE ' + sc + '/100'
+              });
                 if (out.ticker) window.__cfSignalMetaByTicker[String(out.ticker).toUpperCase()] = out;
                 return out;
               })
@@ -1331,8 +1334,8 @@
         </div>
 
         <div class="bg-[#12151A] border border-[#2A303C] rounded-2xl p-3.5 space-y-1.5">
-          <span class="font-bold text-amber-400 block">3. Apa Itu HAKA & VWAP?</span>
-          <p class="text-slate-300">
+        <span class="font-bold text-amber-400 block">3. Apa Itu Est. Tekanan Beli & VWAP?</span>
+        <p class="text-slate-300">
 - <strong class="text-white">Dominasi HAKA:</strong> Banyak pembeli langsung mengambil harga penawaran atas tanpa menawar—tanda minat beli kuat.<br/>
 - <strong class="text-white">Di Atas VWAP:</strong> Harga saham saat ini berada di atas harga rata-rata transaksi hari itu (pembeli mayoritas sedang untung).
           </p>
@@ -2747,12 +2750,16 @@
             }
 
             row.dataset.cfEnhanced = '1';
-            var bar = document.createElement('div');
-            bar.className = 'cf-ready-badge-bar';
-            bar.innerHTML =
-              '<span class="cf-ready-pill"><span class="cf-ready-dot"></span>READY</span>' +
-              '<span class="cf-score-pill">CONFIDENCE ' + score + '/100</span>' +
-              '<span class="text-[10px] font-mono text-slate-400">HIGH PROBABILITY CONFLUENCE</span>';
+          var isAsli = String(meta.sumber_data || '').toLowerCase() === 'asli';
+          var sumberBadge = isAsli
+            ? '<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-mono font-bold text-emerald-300">OB ASLI</span>'
+            : '<span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-[10px] font-mono font-bold text-amber-300">EST. DATA</span>';
+          var bar = document.createElement('div');
+          bar.className = 'cf-ready-badge-bar';
+          bar.innerHTML =
+            '<span class="cf-ready-pill"><span class="cf-ready-dot"></span>READY</span>' +
+            '<span class="cf-score-pill">CONFIDENCE ' + score + '/100</span>' +
+            sumberBadge;
 
             var relNews = meta.berita_terkait || (meta.berita_judul ? {
               judul: meta.berita_judul,
