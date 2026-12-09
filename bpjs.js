@@ -293,8 +293,9 @@
     const normalizedDom =
       rawDom > 0 && rawDom <= 1 ? Number((rawDom * 100).toFixed(1)) : rawDom;
 
-    const rawSinyal = String(raw.sinyal || raw.signal || raw.status || "").trim().toUpperCase();
+   const rawSinyal = String(raw.sinyal || raw.signal || raw.status || "").trim().toUpperCase();
     const rawReady = String(raw.status_ready || raw.status || "READY").trim().toUpperCase();
+    const sumberData = String(raw.sumber_data || (raw.has_live_ob === true ? "asli" : "est.")).toLowerCase();
     const topBuyers = toArraySafe(raw.top_buyers);
     const topSellers = toArraySafe(raw.top_sellers);
     const historyPrices = toArraySafe(raw.history_prices || raw.intraday_prices || raw.sparkline);
