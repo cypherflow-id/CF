@@ -35,11 +35,9 @@ jobs:
   run-engine:
     if: >-
       (github.event_name == 'schedule' &&
-       github.event.schedule != '30 11 * * 1-5' &&
        github.event.schedule != '40 1 * * 1-5' &&
-       github.event.schedule != '54 1 * * 1-5') ||
+       github.event.schedule != '50 1 * * 1-5') ||
       (github.event_name == 'workflow_dispatch' &&
-       github.event.inputs.mode != 'bpjs_eod' &&
        github.event.inputs.mode != 'bpjs_morning')
     runs-on: ubuntu-latest
     timeout-minutes: 10
