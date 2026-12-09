@@ -10,7 +10,7 @@
    ============================================================================ */
 
 (function () {
-  const BPJS_MIN_CONFIDENCE = 80;
+  const BPJS_MIN_CONFIDENCE = Number(window.MIN_SCORE || 70);
   window.__cfExpandedCards = window.__cfExpandedCards || new Set();
   window.__cfRenderedFlags = window.__cfRenderedFlags || { bpjs: false, scalp: false, inv: false };
 
@@ -293,7 +293,7 @@
     const normalizedDom =
       rawDom > 0 && rawDom <= 1 ? Number((rawDom * 100).toFixed(1)) : rawDom;
 
-   const rawSinyal = String(raw.sinyal || raw.signal || raw.status || "").trim().toUpperCase();
+    const rawSinyal = String(raw.sinyal || raw.signal || raw.status || "").trim().toUpperCase();
     const rawReady = String(raw.status_ready || raw.status || "READY").trim().toUpperCase();
     const sumberData = String(raw.sumber_data || (raw.has_live_ob === true ? "asli" : "est.")).toLowerCase();
     const topBuyers = toArraySafe(raw.top_buyers);
@@ -395,9 +395,8 @@
     }
 
     const statusReady = String(item.status_ready || "READY").toUpperCase();
-    const blockedReadyStates = ["AVOID", "BATAL", "REJECT", "REJECTED", "INVALID", "HOLD", "BLOCKED", "WAIT", "SKIP", "OVEREXTENDED"];
-    const lolosReady = !blockedReadyStates.includes(statusReady) && !isAvoid;
-    const layak = !isAvoid && lolosReady && skor >= BPJS_MIN_CONFIDENCE;
+    const isBlockedStatus = blockedReadyStates.includes(statusReady);
+    const layak = !isAvoid && !isBlockedStatus && skor >= BPJS_MIN_CONFIDENCE;
 
     return { skor, layak, wrStat };
   }
