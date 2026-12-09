@@ -8,10 +8,10 @@ const CACHE_NAME = "cypherflow-stargroup-v1.1-20261207";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
-  "./app.js?v=20261207_v20",
-  "./bpjs.js?v=20261207_v20",
-  "./scalping.js?v=20261207_v20",
-  "./investment.js?v=20261207_v20",
+  "./app.js?v=20261207_v21",
+  "./bpjs.js?v=20261207_v21",
+  "./scalping.js?v=20261207_v21",
+  "./investment.js?v=20261207_v21",
   "./manifest.json",
   "./1796396306465.jpg"
 ];
