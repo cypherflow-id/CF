@@ -665,7 +665,7 @@
         <span class="font-mono text-slate-200">+${b.net_miliar || 0}M</span>
       </div>`
       )
-      .join("") || `<p class="text-[11px] text-slate-500 py-2">Data broker summary teragregasi.</p>`;
+      .join("") || `<p class="text-[11px] text-slate-500 py-2">Data broker asli tidak tersedia.</p>`;
 
     const sellersHtml = toArraySafe(item.top_sellers)
       .map(
@@ -741,8 +741,8 @@
             <div class="flex items-center gap-2 flex-wrap">
               <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-bold">READY • ${ev.skor}/100</span>
               <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-200">${wrText}</span>
-              <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">Dom Top 3: ${item.dominasi_top3 || 0}%</span>
-              <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">Avg Bandar: ${isLocked ? "PRO" : (item.buy_avg_bandar || item.harga_close)}</span>
+              <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">Est. Dom Top 3: ${item.dominasi_top3 || 0}%</span>
+              <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">Est. Avg Bandar: ${isLocked ? "PRO" : (item.buy_avg_bandar || item.harga_close)}</span>
             </div>
             <span class="text-[10px] text-slate-400">Terdeteksi: ${escHtml(tanggalCall)} • ${escHtml(jamUpdateWIB)}</span>
           </div>
@@ -773,11 +773,11 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#1A1E26] p-3.5 rounded-xl border border-[#2A303C]">
               <div>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-[#D4AF6A] block mb-1.5">Top 5 Net Buyer</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-[#D4AF6A] block mb-1.5">Top 5 Net Buyer (tidak tersedia)</span>
                 ${buyersHtml}
               </div>
               <div>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-rose-400 block mb-1.5">Top 5 Net Seller</span>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-rose-400 block mb-1.5">Top 5 Net Seller (tidak tersedia)</span>
                 ${sellersHtml}
               </div>
             </div>
