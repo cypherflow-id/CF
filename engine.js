@@ -1667,9 +1667,9 @@
       invOld.daftar_investment.length > 0;
 
     const isMorningWindow = isWeekday && wibHour >= 7 && wibHour <= 10;
-    const isFullRun =
-      (isManualRun && (inputMode === "full" || inputMode === "investment" || inputMode === "morning")) ||
-      (!hasLockedInvForEod && (inputMode === "full" || inputMode === "investment" || inputMode === "morning" || (isMorningWindow && inputMode === "auto")));
+  const isFullRun =
+    (isManualRun && (inputMode === "full" || inputMode === "investment" || inputMode === "morning" || inputMode === "bpjs_eod" || inputMode === "auto")) ||
+    (!hasLockedInvForEod && (inputMode === "full" || inputMode === "investment" || inputMode === "morning" || inputMode === "auto"));
 
     console.log(`Target EOD: ${targetEod} | LockedINV: ${hasLockedInvForEod} | isFullRun: ${isFullRun}`);
 
