@@ -372,9 +372,7 @@
     const isAvoid =
       sigUpper === "AVOID" ||
       sigUpper === "BATAL ORDERBOOK" ||
-      sigUpper === "FILTER OB DITAHAN" ||
-      sigUpper === "LEWATI GAP" ||
-      sigUpper === "GAP MELEBIHI AREA";
+      sigUpper === "FILTER OB DITAHAN";
 
     const storedScore = Number(item.score_sinyal || 0);
     let skor = storedScore;
