@@ -201,7 +201,7 @@ def update_item_live_fields(item, price, prev, now_wib, ts_now, jam_str, preserv
     return pct
 
 
-def evaluate_realtime_circuit_breaker(ihsg_price, ihsg_pct, stock_pct_map, jam_str):
+def evaluate_realtime_circuit_breaker(ihsg_price, ihsg_pct, stock_pct_map, jam_str, now_wib):
     """
     Evaluasi guncangan pasar real-time setiap 20 detik.
     Langsung memblokir sinyal di Firebase jika IHSG atau rata-rata saham anjlok ekstrem.
@@ -396,7 +396,7 @@ def sync_once():
         })
 
     # 4. Jalankan Circuit Breaker Real-Time (20 Detik)
-    evaluate_realtime_circuit_breaker(ihsg_price, ihsg_pct, stock_pct_map, jam_str)
+    evaluate_realtime_circuit_breaker(ihsg_price, ihsg_pct, stock_pct_map, jam_str, now_wib)
 
     if changed_bpjs or changed_scalp or changed_inv or ihsg_price > 0:
         db.reference("bpjs_meta").update({
