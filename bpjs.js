@@ -293,8 +293,8 @@
     const normalizedDom =
       rawDom > 0 && rawDom <= 1 ? Number((rawDom * 100).toFixed(1)) : rawDom;
 
-    const rawSinyal = String(raw.sinyal || raw.signal || raw.status || "").trim().toUpperCase();
-    const rawReady = String(raw.status_ready || raw.status || "READY").trim().toUpperCase();
+    const rawSinyal = String(raw.sinyal || raw.signal || "VALID BPJS").trim().toUpperCase();
+    const rawReady = String(raw.status_ready || "READY").trim().toUpperCase();
     const sumberData = String(raw.sumber_data || (raw.has_live_ob === true ? "asli" : "est.")).toLowerCase();
     const topBuyers = toArraySafe(raw.top_buyers);
     const topSellers = toArraySafe(raw.top_sellers);
@@ -393,6 +393,7 @@
     }
 
     const statusReady = String(item.status_ready || "READY").toUpperCase();
+    const blockedReadyStates = ["AVOID", "BATAL", "REJECT", "REJECTED", "INVALID"];
     const isBlockedStatus = blockedReadyStates.includes(statusReady);
     const layak = !isAvoid && !isBlockedStatus && skor >= BPJS_MIN_CONFIDENCE;
 
