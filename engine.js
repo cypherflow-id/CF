@@ -6,7 +6,7 @@
   const FIREBASE_LEGACY_SECRET = (process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_AUTH || "").trim();
   const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
   const CUSTOM_GEMINI_MODEL = (process.env.GEMINI_MODEL || "").trim();
-  const MIN_HIGH_SCORE = Math.max(70, Math.min(95, Number(process.env.MIN_SIGNAL_SCORE || 80)));
+  const MIN_HIGH_SCORE = Math.max(65, Math.min(95, Number(process.env.MIN_SIGNAL_SCORE || 70)));
 
   const BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
