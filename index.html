@@ -790,20 +790,30 @@
       window.__cfLatestNewsItems = window.__cfLatestNewsItems || [];
 
       function isPayloadShockBlocked(obj) {
-        if (!obj || typeof obj !== 'object') return false;
-        var sev = String(obj.shock_level || obj.severity || '').toUpperCase();
-        return (
-          obj.block_signals === true ||
-          String(obj.block_signals).toLowerCase() === 'true' ||
-          Number(obj.block_signals) === 1 ||
-          obj.shock_halt === true ||
-          String(obj.shock_halt).toLowerCase() === 'true' ||
-          Number(obj.shock_halt) === 1 ||
-          sev === 'EXTREME' ||
-          sev === 'CRITICAL' ||
-          sev === 'HALT'
-        );
+      if (!obj || typeof obj !== 'object') return false;
+      var sev = String(obj.shock_level || obj.severity || '').toUpperCase();
+      var flagged = (
+        obj.block_signals === true ||
+        String(obj.block_signals).toLowerCase() === 'true' ||
+        Number(obj.block_signals) === 1 ||
+        obj.shock_halt === true ||
+        String(obj.shock_halt).toLowerCase() === 'true' ||
+        Number(obj.shock_halt) === 1 ||
+        sev === 'EXTREME' ||
+        sev === 'CRITICAL' ||
+        sev === 'HALT'
+      );
+      if (!flagged) return false;
+      var reasonTxt = String(obj.shock_reason || obj.alasan_blokir || obj.headline || '').toUpperCase();
+      if (reasonTxt.indexOf('CIRCUIT BREAKER') !== -1) {
+        var wibNow = new Date(Date.now() + 7 * 3600 * 1000);
+        var wibDay = wibNow.getUTCDay();
+        var wibMins = wibNow.getUTCHours() * 60 + wibNow.getUTCMinutes();
+        var isMarketOpen = (wibDay >= 1 && wibDay <= 5) && (wibMins >= 540 && wibMins <= 960);
+        if (!isMarketOpen) return false;
       }
+      return true;
+    }
 
       function pickValidClientPrice() {
         for (var i = 0; i < arguments.length; i++) {
@@ -941,14 +951,20 @@
         var cleanPath = String(pathStr || '').replace(/\/+$/, '');
 
         // 1. Morning Flow (/bpjs_signals)
-        if (/\/bpjs_signals$/i.test(cleanPath)) {
-          if (isPayloadShockBlocked(val)) {
-            return Object.assign({}, val, {
-              block_signals: true,
-              shock_halt: true,
-              shock_level: String(val.shock_level || val.severity || 'EXTREME').toUpperCase(),
-              daftar_sinyal: []
-            });
+      if (/\/bpjs_signals$/i.test(cleanPath)) {
+        if (isPayloadShockBlocked(val)) {
+          return Object.assign({}, val, {
+            block_signals: true,
+            shock_halt: true,
+            shock_level: String(val.shock_level || val.severity || 'EXTREME').toUpperCase(),
+            daftar_sinyal: []
+          });
+        }
+        val = Object.assign({}, val, {
+          block_signals: false,
+          shock_halt: false,
+          shock_level: 'NORMAL'
+        });
           }
           if (Array.isArray(val.daftar_sinyal)) {
             var filteredMorning = val.daftar_sinyal
