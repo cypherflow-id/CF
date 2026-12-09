@@ -329,17 +329,18 @@ def fetch_yahoo_intraday_snapshot(ticker: str) -> dict:
     ref_px = last_px or open_price
     bids = []
     offers = []
-    if ref_px > 0:
-        base_bid_lot = max(100, int((haka_vol or 500) * 0.45))
-        base_off_lot = max(80, int((haki_vol or 300) * 0.35))
+    if ref_px > 0 and (haka_vol + haki_vol) > 0:
+        base_bid_lot = max(10, int(haka_vol * 0.45))
+        base_off_lot = max(10, int(haki_vol * 0.35))
         for lvl in range(5):
-            bids.append({"price": max(1, ref_px - (lvl + 1) * tick), "lot": max(50, int(base_bid_lot * (1 - lvl * 0.12)))})
-            offers.append({"price": ref_px + lvl * tick, "lot": max(50, int(base_off_lot * (1 - lvl * 0.1)))})
+            bids.append({"price": max(1, ref_px - (lvl + 1) * tick), "lot": max(10, int(base_bid_lot * (1 - lvl * 0.12)))})
+            offers.append({"price": ref_px + lvl * tick, "lot": max(10, int(base_off_lot * (1 - lvl * 0.1)))})
 
     avg_val_1m = int(total_val / max(1, candle_count)) if total_val > 0 else 150_000_000
 
     return {
-        "has_live_ob": open_price > 0 or last_px > 0,
+        "has_live_ob": False,
+        "sumber_ob": "est.",
         "iep": open_price if now_wib().hour < 9 else 0,
         "last_price": last_px,
         "open_price": open_price,
