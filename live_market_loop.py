@@ -324,6 +324,8 @@ def sync_once():
     bpjs_ref = db.reference("bpjs_signals")
     bpjs = bpjs_ref.get() or {}
     daftar_bpjs = bpjs.get("daftar_sinyal") or []
+    if (now_wib.hour == 8 and now_wib.minute >= 50) or (now_wib.hour == 9 and now_wib.minute <= 3):
+        daftar_bpjs = []
     changed_bpjs = False
 
     for item in daftar_bpjs:
