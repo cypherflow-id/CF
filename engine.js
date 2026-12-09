@@ -1097,6 +1097,8 @@
           ...draftSignal,
           ...readiness,
           skor_broksum: readiness.score_sinyal,
+          sumber_data: "est.",
+          detail_sumber: { harga: "publik", volume: "publik", gap: "publik", orderbook: "est.", haka: "est.", broksum: "est." },
           fitur_tren: trendMap[cand.ticker] || null,
           alasan: `[${preOpenMode ? "RADAR OB" : "READY"} • Score ${readiness.score_sinyal}/100] Dominasi pembeli ${cand.dominasi_top3}%, volume ${cand.lonjakan_volume}x rata-rata, transaksi Rp ${cand.nilai_transaksi_miliar} M, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (RR ${plan.risk_reward_ratio}x).`
         });
