@@ -91,6 +91,7 @@ def build_log_entry(sig, tanggal_call, trade_date, jam):
         "max_beli": sig.get("max_beli_pagi"),
         "rr": sig.get("risk_reward_ratio"),
         "fitur_tren": sig.get("fitur_tren"),
+        "sumber_data": sig.get("sumber_data") or ("est." if sig.get("dominasi_top3") or sig.get("skor_broksum") else "asli"),
     }
     return {k: v for k, v in entry.items() if v is not None}
 
@@ -112,6 +113,8 @@ def task_snapshot():
     for sig in daftar:
         tk = str(sig["ticker"]).upper()
         if tk in existing:
+            continue  # sudah dicatat: first-seen tidak ditimpa
+        if str(sig.get("sinyal") or "").upper() in ("BATAL ORDERBOOK", "FILTER OB DITAHAN", "LEWATI GAP", "GAP MELEBIHI AREA", "AVOID"):
             continue  # sudah dicatat: first-seen tidak ditimpa
         baru[tk] = build_log_entry(sig, data.get("tanggal_bursa"), today, now.strftime("%H:%M"))
     if baru:
