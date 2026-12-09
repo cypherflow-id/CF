@@ -1044,10 +1044,11 @@
       }));
 
       const preOpenMode = isPreOpeningWindowWIB();
-      const trendMap = await fetchTrendFeatures(rawRows.slice(0, 18).map(c => c.ticker));
+    const trendMap = {};
+    const readyMorningList = [];
 
-      for (const cand of rawRows.slice(0, 18)) {
-        if (readyMorningList.length >= 6) break;
+    for (const cand of rawRows.slice(0, 18)) {
+      if (readyMorningList.length >= 6) break;
         const liveInfo = await fetchLiveStockData(cand.ticker, cand.harga_close);
         const refPx = pickValidPrice(liveInfo.harga_close, cand.harga_close, liveInfo.harga_live);
         if (refPx < 55) continue;
@@ -1114,16 +1115,19 @@
 
       const alasanSeleksi = `Menyaring ${funnelTop15.length} saham likuid BEI menjadi ${finalMorning.length} kandidat Morning Flow berstatus ${preOpenMode ? "RADAR PRE-OPEN" : "READY"} dengan Confidence ≥ ${MIN_HIGH_SCORE}/100 berdasarkan dominasi beli HAKA, relative volume, dan perhitungan level ATR14 dinamis.`;
 
-      const bpjsPayload = {
-        tanggal_bursa: targetEod,
-        updated_at: new Date().toISOString(),
-        min_score_required: MIN_HIGH_SCORE,
-        filter_policy: `READY_AND_SCORE_${MIN_HIGH_SCORE}_PLUS`,
-        shock_halt: Boolean(macroResult?.shock_halt),
-        daftar_sinyal: finalMorning,
-        funnel_tahap1: funnelTop15,
-        alasan_seleksi_ai: alasanSeleksi
-      };
+      const isMacroShock = Boolean(macroResult?.shock_halt);
+    const bpjsPayload = {
+      tanggal_bursa: targetEod,
+      updated_at: new Date().toISOString(),
+      min_score_required: MIN_HIGH_SCORE,
+      filter_policy: `READY_AND_SCORE_${MIN_HIGH_SCORE}_PLUS`,
+      block_signals: isMacroShock,
+      shock_halt: isMacroShock,
+      shock_level: isMacroShock ? "EXTREME" : "NORMAL",
+      daftar_sinyal: finalMorning,
+      funnel_tahap1: funnelTop15,
+      alasan_seleksi_ai: alasanSeleksi
+    };
 
       await fbWrite("bpjs_signals", "PUT", bpjsPayload);
 
@@ -2514,9 +2518,8 @@ Balas HANYA JSON murni:
     }
 
     // 1. Jalankan modul Morning Flow (mengisi bpjs_signals jika belum terisi atau jika mode morning/full dipaksa)
-    const forceMorning = isManualRun && (inputMode === "morning" || inputMode === "full");
-    const morningOk = await runMorningFlowScan(targetEod, macroResult, combinedNewsPool, forceMorning);
-
+  const forceMorning = isManualRun && (inputMode === "morning" || inputMode === "bpjs_eod" || inputMode === "full");
+  const morningOk = await runMorningFlowScan(targetEod, macroResult, combinedNewsPool, forceMorning);
     // 2. Jalankan modul Catalyst & Accum
     await runInvestmentMultibaggerScan();
 
