@@ -223,6 +223,9 @@ def evaluate_realtime_circuit_breaker(ihsg_price, ihsg_pct, stock_pct_map, jam_s
         (now_wib.hour == 15 and now_wib.minute <= 55)
     )
     if is_crash and is_jam_bursa:
+        if is_crash and (now_wib.weekday() < 5 and (9 <= now_wib.hour <= 14 or (now_wib.hour == 15 and now_wib.minute <= 55))):
+            if ihsg_triggered:
+                headline = f"ALERT CIRCUIT BREAKER: IHSG Anjlok {ihsg_pct:.2f}% ke Level {ihsg_price:,.2f}"
         if ihsg_triggered:
             headline = f"ALERT CIRCUIT BREAKER: IHSG Anjlok {ihsg_pct:.2f}% ke Level {ihsg_price:,.2f}"
             reason = (
