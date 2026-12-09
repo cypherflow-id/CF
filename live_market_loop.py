@@ -174,7 +174,7 @@ def update_item_live_fields(item, price, prev, now_wib, ts_now, jam_str, preserv
     base_close = round(float(item.get("prev_close") or item.get("harga_close") or prev or price))
     pct = round(((price - base_close) / base_close) * 100, 2) if base_close > 0 else 0.0
 
-    if not item.get("harga_open") and now_wib.hour >= 9:
+    if not item.get("harga_open") and now_wib.hour == 9 and now_wib.minute <= 15:
         item["harga_open"] = price
 
     item["harga_live"] = price
