@@ -1,0 +1,43 @@
+name: CypherFlow — STAR GROUP | Pelacak Hasil Sinyal Morning
+
+on:
+  schedule:
+    # Snapshot daftar Morning final (09:05 WIB = 02:05 UTC, Senin - Jumat)
+    - cron: '5 2 * * 1-5'
+    # Evaluasi hasil hari ini (16:35 WIB = 09:35 UTC, Senin - Jumat)
+    - cron: '35 9 * * 1-5'
+    # Laporan mingguan (16:50 WIB = 09:50 UTC, Jumat)
+    - cron: '50 9 * * 5'
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'Tugas: snapshot / evaluate / report'
+        required: true
+        default: 'report'
+
+concurrency:
+  group: cypherflow-perf-tracker
+  cancel-in-progress: false
+
+jobs:
+  tracker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: pip install requests firebase-admin
+
+      - name: Jalankan Pelacak
+        env:
+          TASK: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.task || (github.event.schedule == '5 2 * * 1-5' && 'snapshot') || (github.event.schedule == '35 9 * * 1-5' && 'evaluate') || 'report' }}
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python perf_tracker.py "$TASK"
