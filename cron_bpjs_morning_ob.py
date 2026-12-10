@@ -21,8 +21,8 @@ FIREBASE_LEGACY_SECRET = (
 ).strip()
 
 # Opsional: Endpoint Order Book Sekuritas / Aggregator jika tersedia di GitHub Secrets
-ORDERBOOK_API_URL = os.environ.get("ORDERBOOK_API_URL", "").strip()
-ORDERBOOK_API_TOKEN = os.environ.get("ORDERBOOK_API_TOKEN", "").strip()
+OB_API_URL = (os.environ.get("OB_API_URL", "") or os.environ.get("ORDERBOOK_API_URL", "")).strip()
+OB_COOKIE = (os.environ.get("OB_COOKIE", "") or os.environ.get("ORDERBOOK_API_TOKEN", "")).strip()
 SCHEDULE_CRON = os.environ.get("SCHEDULE_CRON", "").strip()
 IS_MANUAL = os.environ.get("IS_MANUAL", "false").strip().lower() == "true"
 MIN_HIGH_SCORE = max(70, min(95, int(os.environ.get("MIN_SIGNAL_SCORE", "80") or 80)))
@@ -250,14 +250,28 @@ def get_fraksi_bei(harga: int) -> int:
 # =====================================================================
 # FUNGSI KONEKSI API ORDER BOOK / INTRADAY REAL-TIME
 # =====================================================================
+def _stockbit_headers(ticker: str) -> dict:
+    return {
+        **BROWSER_HEADERS,
+        "Cookie": OB_COOKIE,
+        "Origin": "https://stockbit.com",
+        "Referer": f"https://stockbit.com/symbol/{ticker.upper()}",
+    }
+
+
 def refresh_orderbook_session() -> bool:
-    """Dipanggil pukul 08:40 WIB untuk memastikan koneksi Firebase & feed data siap."""
+    """Dipanggil pukul 08:40 WIB untuk memastikan koneksi Firebase & Cookie Stockbit aktif."""
     try:
         _ = fb_get("bpjs_signals/tanggal_bursa")
-        if ORDERBOOK_API_URL:
-            headers = {"Authorization": f"Bearer {ORDERBOOK_API_TOKEN}"} if ORDERBOOK_API_TOKEN else {}
-            requests.get(ORDERBOOK_API_URL, headers=headers, timeout=8)
-        print(f"[{now_wib().strftime('%H:%M:%S')}] Sesi data Order Book & Firebase CypherFlow siap.")
+        if OB_API_URL and OB_COOKIE:
+            test_url = OB_API_URL.replace("{ticker}", "BBCA")
+            res = requests.get(test_url, headers=_stockbit_headers("BBCA"), timeout=8)
+            if res.status_code in (401, 403):
+                msg = f"Cookie Stockbit expired / terblokir Cloudflare (HTTP {res.status_code}). Update secret OB_COOKIE."
+                print(f"[{now_wib().strftime('%H:%M:%S')}] {msg}")
+                log_system_error("WARNING", "MORNING_OB", "Cookie Stockbit Expired", msg)
+                return False
+        print(f"[{now_wib().strftime('%H:%M:%S')}] Sesi Order Book Stockbit & Firebase CypherFlow siap.")
         return True
     except Exception as e:
         print(f"[{now_wib().strftime('%H:%M:%S')}] Peringatan warmup sesi: {e}")
@@ -352,35 +366,94 @@ def fetch_yahoo_intraday_snapshot(ticker: str) -> dict:
     }
 
 
-def fetch_orderbook_snapshot(ticker: str) -> dict:
-    """Ambil data Order Book & Running Trade 1 emiten."""
-    if ORDERBOOK_API_URL:
-        try:
-            headers = {"Authorization": f"Bearer {ORDERBOOK_API_TOKEN}"} if ORDERBOOK_API_TOKEN else {}
-            res = requests.get(f"{ORDERBOOK_API_URL}?ticker={ticker}", headers=headers, timeout=8)
-            if res.ok:
-                data = res.json()
-                data["has_live_ob"] = True
-                return data
-        except Exception as e:
-            print(f"[WARN] Gagal tarik OrderBook API untuk {ticker}: {e}")
-
+def _to_num(val, default=0.0) -> float:
+    if val is None or val == "":
+        return default
     try:
-        return fetch_yahoo_intraday_snapshot(ticker)
-    except Exception as e:
-        print(f"[WARN] Gagal tarik intraday snapshot untuk {ticker}: {e}")
-        return {
-            "has_live_ob": False,
-            "iep": 0,
-            "last_price": 0,
-            "open_price": 0,
-            "avg_val_1m": 100_000_000,
-            "bids": [],
-            "offers": [],
-            "haka_vol": 0,
-            "haki_vol": 0,
-        }
+        return float(str(val).replace(",", "").strip())
+    except ValueError:
+        return default
 
+
+def fetch_orderbook_snapshot(ticker: str) -> dict:
+    """Ambil data Order Book asli dari Stockbit Web + metrik intraday pendukung."""
+    base = {
+        "has_live_ob": False,
+        "sumber_ob": "est.",
+        "iep": 0,
+        "last_price": 0,
+        "open_price": 0,
+        "avg_val_1m": 150_000_000,
+        "bids": [],
+        "offers": [],
+        "haka_vol": 0,
+        "haki_vol": 0,
+    }
+    try:
+        base.update(fetch_yahoo_intraday_snapshot(ticker))
+    except Exception:
+        pass
+
+    if OB_API_URL and OB_COOKIE:
+        try:
+            url = OB_API_URL.replace("{ticker}", ticker.upper())
+            res = requests.get(url, headers=_stockbit_headers(ticker), timeout=8)
+            if res.ok:
+                raw_data = (res.json() or {}).get("data") or {}
+                raw_bids = raw_data.get("bid") or []
+                raw_offers = raw_data.get("offer") or raw_data.get("ask") or []
+
+                bids = [
+                    {"price": int(round(_to_num(b.get("price")))), "lot": int(round(_to_num(b.get("volume"))))}
+                    for b in raw_bids
+                    if _to_num(b.get("price")) > 0
+                ]
+                offers = [
+                    {"price": int(round(_to_num(o.get("price")))), "lot": int(round(_to_num(o.get("volume"))))}
+                    for o in raw_offers
+                    if _to_num(o.get("price")) > 0
+                ]
+
+                last_px = int(round(_to_num(raw_data.get("lastprice") or raw_data.get("close") or raw_data.get("last"))))
+                open_px = int(round(_to_num(raw_data.get("open"))))
+                iep_px = int(round(_to_num(raw_data.get("iep") or raw_data.get("indicative_price"))))
+                vwap_px = int(round(_to_num(raw_data.get("average"))))
+
+                if iep_px <= 0 and now_wib().hour < 9 and bids and offers:
+                    if bids[0]["price"] >= offers[0]["price"]:
+                        iep_px = offers[0]["price"]
+
+                haka_v = int(round(_to_num(raw_data.get("buy_volume")))) or base.get("haka_vol", 0)
+                haki_v = int(round(_to_num(raw_data.get("sell_volume")))) or base.get("haki_vol", 0)
+                if (haka_v + haki_v) == 0 and bids and offers:
+                    top_bid_lot = sum(b["lot"] for b in bids[:3])
+                    top_off_lot = sum(o["lot"] for o in offers[:3])
+                    if vwap_px > 0 and (last_px or offers[0]["price"]) >= vwap_px:
+                        haka_v = max(10, top_bid_lot)
+                        haki_v = max(5, int(top_off_lot * 0.6))
+                    else:
+                        haka_v = max(5, int(top_bid_lot * 0.5))
+                        haki_v = max(10, top_off_lot)
+
+                if bids or offers:
+                    base.update({
+                        "has_live_ob": True,
+                        "sumber_ob": "STOCKBIT LIVE",
+                        "iep": iep_px or base["iep"],
+                        "last_price": last_px or base["last_price"],
+                        "open_price": open_px or base["open_price"],
+                        "bids": bids,
+                        "offers": offers,
+                        "haka_vol": haka_v,
+                        "haki_vol": haki_v,
+                    })
+                    return base
+            elif res.status_code in (401, 403):
+                print(f"[WARN] Cookie Stockbit expired/terblokir untuk {ticker} (HTTP {res.status_code})")
+        except Exception as e:
+            print(f"[WARN] Gagal tarik Stockbit OrderBook untuk {ticker}: {e}")
+
+    return base
 
 # =====================================================================
 # RUMUS SKORING ORDER BOOK (0 - 100)
@@ -584,7 +657,7 @@ def run_watcher():
             item["skor_orderbook"] = skor_ob
             item["skor_final"] = skor_final
             item["score_sinyal"] = skor_final
-            item["orderbook_metrics"] = ob_metrics
+            item["sumber_ob"] = ob.get("sumber_ob", "STOCKBIT LIVE" if ob.get("has_live_ob") else "est.")
 
             if skor_final >= MIN_HIGH_SCORE and skor_ob >= MIN_OB_SCORE:
                 item["sinyal"] = "MORNING FLOW"
