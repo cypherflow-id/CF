@@ -1216,7 +1216,7 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
           sumber_data: "est.",
           detail_sumber: { harga: "publik", volume: "publik", gap: "publik", orderbook: "est.", haka: "est.", broksum: "est." },
           fitur_tren: trendMap[cand.ticker] || null,
-          alasan: `[${preOpenMode ? "RADAR OB" : "READY"} • Score ${readiness.score_sinyal}/100] Dominasi pembeli ${cand.dominasi_top3}%, volume ${cand.lonjakan_volume}x rata-rata, transaksi Rp ${cand.nilai_transaksi_miliar} M, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (RR ${plan.risk_reward_ratio}x).`
+          alasan: `[${preOpenMode ? "RADAR OB" : "READY"} • Score ${readiness.score_sinyal}/100] AD Line naik, MFI14 ${liveInfo.mfi} (>50), RVOL ${cand.lonjakan_volume}x, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (${liveInfo.atr_pct}%, RR ${plan.risk_reward_ratio}x).`
         });
       }
 
@@ -1331,7 +1331,11 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
           persen_live: liveInfo.persen_live || cand.change_pct,
           lonjakan_volume: cand.rvol,
           nilai_transaksi_miliar: cand.val_miliar,
-          vwap: pickValidPrice(cand.vwap, refPx),
+          vwap: pickValidPrice(liveInfo.vwap_intraday, cand.vwap, refPx),
+          bop: liveInfo.bop,
+          ad_rising: liveInfo.ad_rising,
+          mfi: liveInfo.mfi,
+          atr_pct: liveInfo.atr_pct,
           status_live_tpsl: "LIVE MARKET",
           status_gap: "LAYAK BELI",
           live_updated_wib: liveInfo.live_updated_wib,
