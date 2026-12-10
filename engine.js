@@ -411,6 +411,69 @@
     return Math.round(sum / recent.length);
   }
 
+  // Hitung VWAP, RVOL, BOP, AD, & MFI14 dari array candle { open, high, low, close, volume }
+  function computeAdvancedIndicators(candles = []) {
+    if (!Array.isArray(candles) || candles.length < 2) {
+      return { vwap: 0, rvol: 1, bop: 0, ad_rising: false, mfi: 50, mfi_valid: false };
+    }
+
+    // 1. VWAP
+    let cumPV = 0;
+    let cumVol = 0;
+    for (const c of candles) {
+      const tp = (c.high + c.low + c.close) / 3;
+      cumPV += tp * c.volume;
+      cumVol += c.volume;
+    }
+    const vwap = cumVol > 0 ? Math.round(cumPV / cumVol) : 0;
+
+    // 2. RVOL (Relative Volume vs rata-rata 10 bar sebelumnya)
+    const last = candles[candles.length - 1];
+    const prevSlice = candles.slice(Math.max(0, candles.length - 11), candles.length - 1);
+    const avgVol = prevSlice.length > 0
+      ? prevSlice.reduce((s, c) => s + c.volume, 0) / prevSlice.length
+      : 0;
+    const rvol = avgVol > 0 ? Number((last.volume / avgVol).toFixed(2)) : 1;
+
+    // 3. BOP (Balance of Power)
+    const hlLast = last.high - last.low;
+    const bop = hlLast > 0 ? Number(((last.close - last.open) / hlLast).toFixed(3)) : 0;
+
+    // 4. AD (Accumulation/Distribution) naik sampai penutupan sore
+    let ad = 0;
+    const adSeries = [];
+    for (const c of candles) {
+      const hl = c.high - c.low;
+      const clv = hl > 0 ? ((c.close - c.low) - (c.high - c.close)) / hl : 0;
+      ad += clv * c.volume;
+      adSeries.push(ad);
+    }
+    const n = adSeries.length;
+    const adRising = n >= 4 && adSeries[n - 1] > adSeries[n - 2] && adSeries[n - 1] > adSeries[n - 4];
+
+    // 5. MFI 14 (> 50 & menguat sampai penutupan)
+    const calcMfiAt = (endIdx, period = 14) => {
+      let posMF = 0;
+      let negMF = 0;
+      const start = Math.max(1, endIdx - period + 1);
+      for (let i = start; i <= endIdx; i++) {
+        const tpCur = (candles[i].high + candles[i].low + candles[i].close) / 3;
+        const tpPrev = (candles[i - 1].high + candles[i - 1].low + candles[i - 1].close) / 3;
+        const rmf = tpCur * candles[i].volume;
+        if (tpCur > tpPrev) posMF += rmf;
+        else if (tpCur < tpPrev) negMF += rmf;
+      }
+      if (negMF === 0) return 100;
+      return Number((100 - (100 / (1 + posMF / negMF))).toFixed(2));
+    };
+
+    const mfiNow = candles.length >= 15 ? calcMfiAt(candles.length - 1) : 50;
+    const mfiPrev = candles.length >= 16 ? calcMfiAt(candles.length - 2) : 50;
+    const mfiValid = mfiNow > 50 && mfiNow >= mfiPrev;
+
+    return { vwap, rvol, bop, ad_rising: adRising, mfi: mfiNow, mfi_valid: mfiValid };
+  }
+
   // Perhitungan Level Dinamis Berbasis ATR14 & Fraksi BEI (Anti-50/53/50)
   function hitungPlanDinamisBEI(hargaEntry, atr14 = 0, mode = "scalping") {
     const rawEntry = pickValidPrice(hargaEntry);
@@ -515,7 +578,7 @@
   // =========================================================================
   // SCORING & READINESS ENGINE MORNING FLOW (STRICT: READY + SCORE >= 80)
   // =========================================================================
-  function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
+function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
     const dom3 = Number(cand.dominasi_top3 || 45);
     const rvol = Number(cand.lonjakan_volume || cand.rvol || 1);
     const chg = Number(cand.persen_naik ?? cand.change_pct ?? 0);
@@ -524,20 +587,25 @@
     const px = pickValidPrice(cand.harga_live, cand.harga_close, cand.close, cand.entry);
     const maxEntry = pickValidPrice(cand.max_beli_pagi, cand.entry, px);
     const openPx = pickValidPrice(cand.harga_open);
+    const adRising = cand.ad_rising !== false;
+    const mfiVal = Number(cand.mfi ?? 55);
+    const mfiOk = mfiVal > 50;
 
-    // 1. Dominasi Pembeli / Tekanan HAKA (Maks 40 poin)
-    let scoreDom = 18;
-    if (dom3 >= 52) scoreDom = 40;
-    else if (dom3 >= 46) scoreDom = 36;
-    else if (dom3 >= 40) scoreDom = 32;
-    else if (dom3 >= 35) scoreDom = 27;
+    // 1. Dominasi Pembeli + AD Line Naik (Maks 40 poin)
+    let scoreDom = 16;
+    if (dom3 >= 52) scoreDom = 34;
+    else if (dom3 >= 46) scoreDom = 30;
+    else if (dom3 >= 40) scoreDom = 26;
+    else if (dom3 >= 35) scoreDom = 22;
+    if (adRising) scoreDom = Math.min(40, scoreDom + 6);
 
-    // 2. Relative Volume (Maks 25 poin)
-    let scoreVol = 10;
-    if (rvol >= 2.8) scoreVol = 25;
-    else if (rvol >= 2.0) scoreVol = 22;
-    else if (rvol >= 1.5) scoreVol = 19;
-    else if (rvol >= 1.3) scoreVol = 15;
+    // 2. Relative Volume > 1 & MFI > 50 (Maks 25 poin)
+    let scoreVol = 8;
+    if (rvol >= 2.8) scoreVol = 20;
+    else if (rvol >= 2.0) scoreVol = 17;
+    else if (rvol >= 1.4) scoreVol = 14;
+    else if (rvol > 1.0) scoreVol = 11;
+    if (mfiOk) scoreVol = Math.min(25, scoreVol + 5);
 
     // 3. Momentum Penutupan Sehat (Maks 20 poin)
     let scoreMom = 10;
@@ -565,7 +633,7 @@
 
     const gapOk = openPx > 1 ? openPx <= maxEntry : String(cand.status_gap || "") !== "LEWATI GAP";
     const liveOk = !isRejectedByOb && !isDowngradedByOb && String(cand.status_live_tpsl || "") !== "HIT SL" && String(cand.status_live_tpsl || "") !== "BATAS RISIKO";
-    const isReady = px >= 50 && totalScore >= MIN_HIGH_SCORE && gapOk && liveOk;
+    const isReady = px >= 50 && totalScore >= MIN_HIGH_SCORE && adRising && mfiOk && gapOk && liveOk;
 
     let resolvedSinyal = isReady ? "MORNING FLOW" : "WATCHLIST";
     if (isRejectedByOb) {
@@ -596,7 +664,7 @@
       ...(relatedNews ? { berita_terkait: relatedNews, berita_gambar: relatedNews.gambar } : {})
     };
   }
-
+  
   // =========================================================================
   // SCORING & READINESS ENGINE INTRADAY (STRICT: HANYA READY + SCORE >= 80)
   // =========================================================================
@@ -608,26 +676,31 @@
     const vwap = pickValidPrice(cand.vwap, px);
     const aboveVwap = vwap > 0 ? px >= vwap : true;
     const distFromVwapPct = vwap > 0 ? ((px - vwap) / vwap) * 100 : 0;
+    const bopVal = Number(cand.bop ?? 0.15);
+    const bopOk = bopVal > 0;
+    const rvolOk = rvol > 1.0;
 
-    // 1. Relative Volume Intraday (Maks 35 poin)
-    let scoreVol = 12;
+    // 1. Relative Volume Intraday > 1.0 (Maks 35 poin)
+    let scoreVol = 10;
     if (rvol >= 3.2) scoreVol = 35;
     else if (rvol >= 2.4) scoreVol = 30;
     else if (rvol >= 1.8) scoreVol = 25;
-    else if (rvol >= 1.4) scoreVol = 19;
+    else if (rvol > 1.0) scoreVol = 19;
 
-    // 2. Posisi Harga terhadap VWAP (Maks 25 poin)
+    // 2. Harga di Atas VWAP (Maks 25 poin)
     let scoreVwap = 6;
     if (aboveVwap && distFromVwapPct >= 0 && distFromVwapPct <= 2.5) scoreVwap = 25;
     else if (aboveVwap && distFromVwapPct > 2.5 && distFromVwapPct <= 4.5) scoreVwap = 19;
     else if (aboveVwap) scoreVwap = 14;
 
-    // 3. Momentum Intraday Terukur (Maks 25 poin)
-    let scoreMom = 10;
-    if (chg >= 2.0 && chg <= 7.5) scoreMom = 25;
-    else if (chg > 7.5 && chg <= 9.5) scoreMom = 18;
-    else if (chg >= 1.5 && chg < 2.0) scoreMom = 16;
-    else if (chg > 9.5) scoreMom = 9;
+    // 3. Balance of Power (BOP > 0) & Momentum Intraday (Maks 25 poin)
+    let scoreMom = 8;
+    if (chg >= 2.0 && chg <= 7.5) scoreMom = 19;
+    else if (chg > 7.5 && chg <= 9.5) scoreMom = 14;
+    else if (chg >= 1.2 && chg < 2.0) scoreMom = 13;
+    else if (chg > 9.5) scoreMom = 7;
+    if (bopVal >= 0.35) scoreMom = Math.min(25, scoreMom + 6);
+    else if (bopOk) scoreMom = Math.min(25, scoreMom + 4);
 
     // 4. Likuiditas & Katalis Berita (Maks 15 poin)
     let scoreLiq = 6;
@@ -640,7 +713,7 @@
     const liveOk = String(cand.status_live_tpsl || "") !== "HIT SL";
     const notOverextended = chg <= 9.5;
 
-    const isReady = px >= 50 && totalScore >= MIN_HIGH_SCORE && aboveVwap && notOverextended && liveOk;
+    const isReady = px >= 50 && totalScore >= MIN_HIGH_SCORE && aboveVwap && rvolOk && bopOk && notOverextended && liveOk;
 
     return {
       score_sinyal: totalScore,
@@ -650,8 +723,9 @@
       ...(relatedNews ? { berita_terkait: relatedNews, berita_gambar: relatedNews.gambar } : {})
     };
   }
-
+  
   // Tarik data harian (1mo) + ATR14 + intraday real-time (1d/5m)
+  // Tarik data harian (1mo) + ATR14 + AD + MFI14 + intraday real-time (1d/5m) + VWAP + BOP
   async function fetchLiveStockData(ticker, fallbackClose = 0) {
     const sym = encodeURIComponent(ticker + ".JK");
     const headers = { ...BROWSER_HEADERS, "Accept": "application/json" };
@@ -668,20 +742,30 @@
     const d0 = dailyRes?.chart?.result?.[0];
     const dMeta = d0?.meta || {};
     const dQuote = d0?.indicators?.quote?.[0] || {};
-    const dailyCloses = (dQuote.close || [])
-      .filter(v => typeof v === "number" && v >= 50)
-      .slice(-24)
-      .map(v => Math.round(v));
-    const dailyHighs = (dQuote.high || [])
-      .filter(v => typeof v === "number" && v >= 50)
-      .slice(-24)
-      .map(v => Math.round(v));
-    const dailyLows = (dQuote.low || [])
-      .filter(v => typeof v === "number" && v >= 50)
-      .slice(-24)
-      .map(v => Math.round(v));
+    const rawDOpens = dQuote.open || [];
+    const rawDHighs = dQuote.high || [];
+    const rawDLows = dQuote.low || [];
+    const rawDCloses = dQuote.close || [];
+    const rawDVols = dQuote.volume || [];
+
+    const dailyCandles = [];
+    for (let i = 0; i < rawDCloses.length; i++) {
+      const c = Number(rawDCloses[i] || 0);
+      const o = Number(rawDOpens[i] || c);
+      const h = Number(rawDHighs[i] || c);
+      const l = Number(rawDLows[i] || c);
+      const v = Number(rawDVols[i] || 0);
+      if (c >= 50 && h >= l) {
+        dailyCandles.push({ open: o, high: h, low: l, close: c, volume: v });
+      }
+    }
+    const recentDaily = dailyCandles.slice(-24);
+    const dailyCloses = recentDaily.map(c => Math.round(c.close));
+    const dailyHighs = recentDaily.map(c => Math.round(c.high));
+    const dailyLows = recentDaily.map(c => Math.round(c.low));
 
     const atr14 = computeATR14(dailyHighs, dailyLows, dailyCloses);
+    const dailyInd = computeAdvancedIndicators(recentDaily);
 
     const wibNow = getWIBParts();
     const todayWIB = getWIBDateStr();
@@ -695,11 +779,14 @@
     const iCloses = i0?.indicators?.quote?.[0]?.close || [];
     const iHighs = i0?.indicators?.quote?.[0]?.high || [];
     const iLows = i0?.indicators?.quote?.[0]?.low || [];
+    const iVolumes = i0?.indicators?.quote?.[0]?.volume || [];
 
     const todayIntraday = [];
     let firstCandleOpenToday = 0;
     let highToday = 0;
     let lowToday = 0;
+    let intraCumPV = 0;
+    let intraCumVol = 0;
 
     for (let idx = 0; idx < iTimestamps.length; idx++) {
       const candleDateObj = new Date(iTimestamps[idx] * 1000);
@@ -710,6 +797,7 @@
       const cOpen = Number(iOpens[idx] || 0);
       const cHigh = Number(iHighs[idx] || 0);
       const cLow = Number(iLows[idx] || 0);
+      const cVol = Number(iVolumes[idx] || 0);
 
       if (firstCandleOpenToday <= 0 && cOpen >= 50) {
         firstCandleOpenToday = Math.round(cOpen);
@@ -718,6 +806,11 @@
       if (cLow >= 50 && (lowToday === 0 || cLow < lowToday)) lowToday = Math.round(cLow);
 
       if (cClose >= 50) {
+        if (cVol > 0) {
+          const tp = ((cHigh >= 50 ? cHigh : cClose) + (cLow >= 50 ? cLow : cClose) + cClose) / 3;
+          intraCumPV += tp * cVol;
+          intraCumVol += cVol;
+        }
         const pTime = getWIBParts(candleDateObj);
         const jamStr = `${String(pTime.hour).padStart(2, "0")}.${String(pTime.minute).padStart(2, "0")}`;
         todayIntraday.push({
@@ -781,6 +874,17 @@
       ? Number((((hargaLive - basePrev) / basePrev) * 100).toFixed(2))
       : 0;
 
+    // Hitung VWAP intraday & BOP sesi berjalan (fallback ke BOP harian saat bursa tutup)
+    const vwapIntraday = intraCumVol > 0 ? Math.round(intraCumPV / intraCumVol) : dailyInd.vwap;
+    const sessionOpen = hargaOpen || firstCandleOpenToday;
+    const sessionRange = highToday - lowToday;
+    const bopLive = (hasTodaySession && sessionOpen >= 50 && sessionRange > 0)
+      ? Number(((hargaLive - sessionOpen) / sessionRange).toFixed(3))
+      : dailyInd.bop;
+    const atrPct = hargaLive > 0 && atr14 > 0
+      ? Number(((atr14 / hargaLive) * 100).toFixed(2))
+      : 0;
+
     let combinedSeries = [...dailyCloses];
     if (todayIntraday.length > 0) {
       const intraPrices = todayIntraday.slice(-24).map(p => p.price);
@@ -797,12 +901,18 @@
       high_today: highToday >= 50 ? highToday : hargaLive,
       low_today: lowToday >= 50 ? lowToday : hargaLive,
       atr_value: atr14,
+      atr_pct: atrPct,
+      vwap_intraday: vwapIntraday,
+      bop: bopLive,
+      ad_rising: dailyInd.ad_rising,
+      mfi: dailyInd.mfi,
+      mfi_valid: dailyInd.mfi_valid,
       riwayat_harga: combinedSeries.length >= 2 ? combinedSeries : null,
       intraday_series: todayIntraday.slice(-40),
       live_updated_wib: formatJamWIB()
     };
   }
-
+  
   function evaluateGapAndLiveStatus(sig, liveInfo, mode = "morning") {
     const closePrev = pickValidPrice(
       sig.harga_close,
@@ -1079,6 +1189,11 @@
           nilai_transaksi_miliar: cand.nilai_transaksi_miliar,
           dominasi_top3: cand.dominasi_top3,
           vwap: pickValidPrice(cand.vwap, refPx),
+          ad_rising: liveInfo.ad_rising,
+          mfi: liveInfo.mfi,
+          mfi_valid: liveInfo.mfi_valid,
+          bop: liveInfo.bop,
+          atr_pct: liveInfo.atr_pct,
           sinyal: preOpenMode ? "RADAR PRE-OPEN" : "MORNING FLOW",
           status_gap: preOpenMode
             ? "MENUNGGU OB 09:01"
@@ -1232,7 +1347,7 @@
         freshList.push({
           ...draftSignal,
           ...readiness,
-          alasan: `[READY • Score ${readiness.score_sinyal}/100] Volume ${cand.rvol}x rata-rata, harga di atas VWAP (Rp ${draftSignal.vwap.toLocaleString("id-ID")}), momentum +${cand.change_pct}% dengan transaksi Rp ${cand.val_miliar} M.`
+          alasan: `[READY • Score ${readiness.score_sinyal}/100] Harga di atas VWAP (Rp ${draftSignal.vwap.toLocaleString("id-ID")}), RVOL ${cand.rvol}x (>1), BOP +${liveInfo.bop} (>0), ATR14 ${liveInfo.atr_pct}% dengan transaksi Rp ${cand.val_miliar} M.`
         });
       }
 
