@@ -783,10 +783,15 @@
     (function () {
       if (typeof firebase === 'undefined' || !firebase.database || !firebase.database.Reference) return;
       var proto = firebase.database.Reference.prototype;
-      var RTDB_TIMEOUT_MS = 4500;
-      var MIN_SCORE = 70;
+   var RTDB_TIMEOUT_MS = 4500;
+   var MIN_SCORE = 70;
+   window.MIN_SCORE = MIN_SCORE;
+   window.formatAngkaLokal = window.formatAngkaLokal || function (val) {
+     var n = Math.round(Number(val) || 0);
+     return n > 0 ? n.toLocaleString('id-ID') : '-';
+   };
 
-      window.__cfSignalMetaByTicker = window.__cfSignalMetaByTicker || {};
+   window.__cfSignalMetaByTicker = window.__cfSignalMetaByTicker || {};
       window.__cfLatestNewsItems = window.__cfLatestNewsItems || [];
 
       function isPayloadShockBlocked(obj) {
@@ -965,7 +970,6 @@
           shock_halt: false,
           shock_level: 'NORMAL'
         });
-          }
           if (Array.isArray(val.daftar_sinyal)) {
             var filteredMorning = val.daftar_sinyal
               .filter(Boolean)
@@ -2649,10 +2653,10 @@
   </script>
   <!-- Application Scripts -->
  <!-- Application Scripts -->
-<script src="./app.js?v=20261207_v20" onerror="window.__scriptLoadErrors.push('app.js')"></script>
-<script src="./bpjs.js?v=20261207_v20" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
-<script src="./scalping.js?v=20261207_v20" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
-<script src="./investment.js?v=20261207_v20" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
+<script src="./app.js?v=20261210_v21" onerror="window.__scriptLoadErrors.push('app.js')"></script>
+<script src="./bpjs.js?v=20261210_v21" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
+<script src="./scalping.js?v=20261210_v21" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
+<script src="./investment.js?v=20261210_v21" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
 
   <!-- Post-Module Market Shock Guard Enforcer (Guarantees Morning & Intraday Cards Obey Firebase Block Status) -->
   <script>
@@ -2759,8 +2763,9 @@
             if (row.dataset.cfEnhanced === '1') return;
             if (!meta) return;
 
+            var minScoreLimit = Number(window.MIN_SCORE || 70);
             var score = Number(meta.score_sinyal || meta.skor_multibagger || 0);
-            if (score < 80) {
+            if (score > 0 && score < minScoreLimit) {
               row.style.display = 'none';
               return;
             }
