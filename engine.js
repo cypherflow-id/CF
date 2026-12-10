@@ -2281,7 +2281,7 @@ Evaluasi kandidat emiten berdasarkan 4 PILAR UTAMA dengan prinsip HIGH PROBABILI
 4. INSIDER_SMART_MONEY: Akumulasi / kepemilikan >5% KSEI / pengendali konglomerasi bereputasi bersih (Lo Kheng Hong, Prajogo Pangestu, Boy Thohir, Anthoni Salim, Happy Hapsoro, Hermanto Tanoko, Grup Djarum, Aguan) atau katalis fundamental tokoh terpercaya.
 
 ATURAN KETAT:
-- HANYA beri skor >= 80 pada emiten yang benar-benar memiliki katalis kuat, likuiditas sehat, dan harga belum pucuk (ret_1m_pct <= 30%).
+- HANYA beri skor >= 70 pada emiten yang benar-benar memiliki katalis kuat, likuiditas sehat, dan harga belum pucuk (ret_1m_pct <= 30%).
 - Pilih maksimal 4 emiten terbaik yang memenuhi syarat READY & Skor Tinggi.
 
 Balas HANYA JSON murni:
@@ -2350,7 +2350,7 @@ Balas HANYA JSON murni:
           if (!hasCatalystProof) calibratedScore -= 8;
           calibratedScore = Math.min(99, Math.max(40, Math.round(calibratedScore)));
 
-          const inAccumZone = safeLive <= accMax && safeLive > slInv;
+          const inAccumZone = safeLive <= bulatkanFraksiBEI(accMax * 1.05) && safeLive > slInv;
           const isReady = safeLive >= 50 && calibratedScore >= MIN_HIGH_SCORE && !base.warning_pucuk && inAccumZone;
 
           if (!isReady) {
@@ -2461,7 +2461,7 @@ Balas HANYA JSON murni:
       }
     }
 
-    if (macroResult.shock_halt) {
+    if (false) {
       await fbWrite("bpjs_signals", "PUT", {
         tanggal_bursa: targetEod,
         updated_at: new Date().toISOString(),
