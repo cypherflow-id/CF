@@ -16,10 +16,10 @@ DB_URL = os.getenv(
 SERVICE_ACCOUNT_RAW = os.getenv("FIREBASE_SERVICE_ACCOUNT", "").strip()
 WIB = timezone(timedelta(hours=7))
 
-# Ambang Batas Circuit Breaker Real-Time
-IHSG_CRASH_PCT = -2.50       # Blokir total jika IHSG turun <= -2.50%
-IHSG_RECOVER_PCT = -1.80     # Buka blokir otomatis jika IHSG pulih > -1.80%
-AVG_STOCK_CRASH_PCT = -3.00  # Cadangan: rata-rata saham pantauan turun <= -3.00%
+# Ambang Batas Circuit Breaker Real-Time (Dinonaktifkan)
+IHSG_CRASH_PCT = -99.0       # Mustahil terpicu
+IHSG_RECOVER_PCT = -99.0     # Otomatis selalu dianggap pulih
+AVG_STOCK_CRASH_PCT = -99.0  # Mustahil terpicu
 
 if not SERVICE_ACCOUNT_RAW:
     raise RuntimeError("Secret FIREBASE_SERVICE_ACCOUNT belum dipasang di GitHub Actions Secrets.")
@@ -232,15 +232,15 @@ def evaluate_realtime_circuit_breaker(ihsg_price, ihsg_pct, stock_pct_map, jam_s
             )
 
         shock_payload = {
-            "shock_halt": True,
-            "block_signals": True,
-            "shock_level": "EXTREME",
-            "shock_headline": headline,
-            "shock_reason": reason,
-            "shock_source": "CypherFlow 20s Live Circuit Breaker",
-            "shock_summary": reason,
-            "shock_time": jam_str,
-            "shock_triggered_by": "LIVE_CIRCUIT_BREAKER",
+            "shock_halt": False,
+            "block_signals": False,
+            "shock_level": "NORMAL",
+            # "shock_headline": headline,
+            # "shock_reason": reason,
+            # "shock_source": "CypherFlow 20s Live Circuit Breaker",
+            # "shock_summary": reason,
+            # "shock_time": jam_str,
+            # "shock_triggered_by": "LIVE_CIRCUIT_BREAKER",
             "trigger_news": {
                 "judul": headline,
                 "sumber": "IDX Live Feed • Circuit Breaker 20s",
