@@ -1115,7 +1115,7 @@
 
       const alasanSeleksi = `Menyaring ${funnelTop15.length} saham likuid BEI menjadi ${finalMorning.length} kandidat Morning Flow berstatus ${preOpenMode ? "RADAR PRE-OPEN" : "READY"} dengan Confidence ≥ ${MIN_HIGH_SCORE}/100 berdasarkan dominasi beli HAKA, relative volume, dan perhitungan level ATR14 dinamis.`;
 
-      const isMacroShock = Boolean(macroResult?.shock_halt);
+     const isMacroShock = false;
     const bpjsPayload = {
       tanggal_bursa: targetEod,
       updated_at: new Date().toISOString(),
@@ -2013,7 +2013,7 @@ Balas HANYA JSON murni:
         headline_hash: currentHash,
         macro_quotes: macroQuotes.length > 0 ? macroQuotes : (newsOld.macro_quotes || []),
         risk_score: riskScore,
-        shock_halt: Boolean(parsedM?.shock_halt) || (riskScore >= 8),
+        shock_halt: false,
         regime: parsedM?.regime || (hasShockNews ? "CAUTION" : "NORMAL"),
         headline_utama: parsedM?.headline_utama || defaultHeadline,
         ringkasan_makro: parsedM?.ringkasan_makro || defaultRingkasan,
