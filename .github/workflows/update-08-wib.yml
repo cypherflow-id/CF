@@ -27,8 +27,10 @@ on:
         default: 'full'
 
 env:
-  MIN_SIGNAL_SCORE: '80'
+  MIN_SIGNAL_SCORE: '70'
   MIN_OB_SCORE: '60'
+  OB_API_URL: ${{ secrets.OB_API_URL }}
+  OB_COOKIE: ${{ secrets.OB_COOKIE }}
 
 jobs:
   # JOB 1: Engine Utama Node.js (Berita, Makro, Morning Flow, Intraday, Catalyst & Accum, Log)
