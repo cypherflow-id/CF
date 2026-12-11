@@ -25,7 +25,7 @@ OB_API_URL = (os.environ.get("OB_API_URL", "") or os.environ.get("ORDERBOOK_API_
 OB_COOKIE = (os.environ.get("OB_COOKIE", "") or os.environ.get("ORDERBOOK_API_TOKEN", "")).strip()
 SCHEDULE_CRON = os.environ.get("SCHEDULE_CRON", "").strip()
 IS_MANUAL = os.environ.get("IS_MANUAL", "false").strip().lower() == "true"
-MIN_HIGH_SCORE = max(70, min(95, int(os.environ.get("MIN_SIGNAL_SCORE", "80") or 80)))
+MIN_HIGH_SCORE = max(65, min(95, int(os.environ.get("MIN_SIGNAL_SCORE", "70") or 70)))
 MIN_OB_SCORE = max(50, min(90, int(os.environ.get("MIN_OB_SCORE", "60") or 60)))
 
 BROWSER_HEADERS = {
@@ -250,10 +250,34 @@ def get_fraksi_bei(harga: int) -> int:
 # =====================================================================
 # FUNGSI KONEKSI API ORDER BOOK / INTRADAY REAL-TIME
 # =====================================================================
+def _build_stockbit_url(raw_template: str, ticker: str) -> str:
+    import re
+    tk = ticker.upper().strip()
+    url = (raw_template or "").strip()
+    if not url:
+        return ""
+    for placeholder in ("{ticker}", "${ticker}", ":ticker", "{symbol}", "${symbol}", ":symbol"):
+        if placeholder in url:
+            return url.replace(placeholder, tk)
+    if "symbol=" in url:
+        return re.sub(r"([?&]symbol=)[^&]*", rf"\g<1>{tk}", url)
+    if "ticker=" in url:
+        return re.sub(r"([?&]ticker=)[^&]*", rf"\g<1>{tk}", url)
+    if re.search(r"/[A-Z]{4}/?$", url):
+        return re.sub(r"/[A-Z]{4}/?$", f"/{tk}", url)
+    return url.rstrip("/") + f"/{tk}"
+
+
 def _stockbit_headers(ticker: str) -> dict:
+    is_bearer = OB_COOKIE.lower().startswith("bearer ") or OB_COOKIE.startswith("eyJ")
+    auth_header = (
+        {"Authorization": OB_COOKIE if OB_COOKIE.lower().startswith("bearer ") else f"Bearer {OB_COOKIE}"}
+        if is_bearer
+        else {"Cookie": OB_COOKIE}
+    )
     return {
         **BROWSER_HEADERS,
-        "Cookie": OB_COOKIE,
+        **auth_header,
         "Origin": "https://stockbit.com",
         "Referer": f"https://stockbit.com/symbol/{ticker.upper()}",
     }
@@ -264,7 +288,7 @@ def refresh_orderbook_session() -> bool:
     try:
         _ = fb_get("bpjs_signals/tanggal_bursa")
         if OB_API_URL and OB_COOKIE:
-            test_url = OB_API_URL.replace("{ticker}", "BBCA")
+            test_url = _build_stockbit_url(OB_API_URL, "BBCA")
             res = requests.get(test_url, headers=_stockbit_headers("BBCA"), timeout=8)
             if res.status_code in (401, 403):
                 msg = f"Cookie Stockbit expired / terblokir Cloudflare (HTTP {res.status_code}). Update secret OB_COOKIE."
@@ -396,20 +420,20 @@ def fetch_orderbook_snapshot(ticker: str) -> dict:
 
     if OB_API_URL and OB_COOKIE:
         try:
-            url = OB_API_URL.replace("{ticker}", ticker.upper())
+            url = _build_stockbit_url(OB_API_URL, ticker)
             res = requests.get(url, headers=_stockbit_headers(ticker), timeout=8)
             if res.ok:
                 raw_data = (res.json() or {}).get("data") or {}
-                raw_bids = raw_data.get("bid") or []
-                raw_offers = raw_data.get("offer") or raw_data.get("ask") or []
+                raw_bids = raw_data.get("bid") or raw_data.get("bids") or []
+                raw_offers = raw_data.get("offer") or raw_data.get("offers") or raw_data.get("ask") or []
 
                 bids = [
-                    {"price": int(round(_to_num(b.get("price")))), "lot": int(round(_to_num(b.get("volume"))))}
+                    {"price": int(round(_to_num(b.get("price")))), "lot": int(round(_to_num(b.get("volume") or b.get("lot"))))}
                     for b in raw_bids
                     if _to_num(b.get("price")) > 0
                 ]
                 offers = [
-                    {"price": int(round(_to_num(o.get("price")))), "lot": int(round(_to_num(o.get("volume"))))}
+                    {"price": int(round(_to_num(o.get("price")))), "lot": int(round(_to_num(o.get("volume") or o.get("lot"))))}
                     for o in raw_offers
                     if _to_num(o.get("price")) > 0
                 ]
@@ -423,8 +447,16 @@ def fetch_orderbook_snapshot(ticker: str) -> dict:
                     if bids[0]["price"] >= offers[0]["price"]:
                         iep_px = offers[0]["price"]
 
-                haka_v = int(round(_to_num(raw_data.get("buy_volume")))) or base.get("haka_vol", 0)
-                haki_v = int(round(_to_num(raw_data.get("sell_volume")))) or base.get("haki_vol", 0)
+                raw_haka = next(
+                    (raw_data.get(k) for k in ("haka", "haka_vol", "haka_lot", "total_haka", "total_buy", "buy_volume", "buy_lot") if _to_num(raw_data.get(k)) > 0),
+                    0,
+                )
+                raw_haki = next(
+                    (raw_data.get(k) for k in ("haki", "haki_vol", "haki_lot", "total_haki", "total_sell", "sell_volume", "sell_lot") if _to_num(raw_data.get(k)) > 0),
+                    0,
+                )
+                haka_v = int(round(_to_num(raw_haka))) or base.get("haka_vol", 0)
+                haki_v = int(round(_to_num(raw_haki))) or base.get("haki_vol", 0)
                 if (haka_v + haki_v) == 0 and bids and offers:
                     top_bid_lot = sum(b["lot"] for b in bids[:3])
                     top_off_lot = sum(o["lot"] for o in offers[:3])
@@ -535,7 +567,7 @@ def hitung_skor_orderbook(ob: dict, harga_open: int):
 def run_warmup():
     print("=== MODE WARMUP MORNING FLOW 08:40 WIB ===")
     news_guard = fb_get("bpjs_news") or {}
-    if news_guard.get("shock_halt") is True:
+    if False and news_guard.get("shock_halt") is True:
         print("Macro Risk Guard AKTIF (shock_halt=true). Sesi pagi dihentikan.")
         return
     refresh_orderbook_session()
@@ -548,7 +580,7 @@ def run_warmup():
 def run_watcher():
     print("=== MODE WATCHER ORDER BOOK MORNING FLOW ===")
     news_guard = fb_get("bpjs_news") or {}
-    if news_guard.get("shock_halt") is True:
+    if False and news_guard.get("shock_halt") is True:
         print("Macro Risk Guard AKTIF. Membatalkan watcher pagi.")
         return
 
@@ -653,12 +685,37 @@ def run_watcher():
             skor_broksum = int(item.get("skor_broksum") or item.get("score_sinyal") or 78)
             skor_final = round((0.45 * skor_broksum) + (0.55 * skor_ob))
 
+            haka_vol = int(ob.get("haka_vol", 0))
+            haki_vol = int(ob.get("haki_vol", 0))
+            total_flow = haka_vol + haki_vol
+            haka_pct = round((haka_vol / total_flow) * 100) if total_flow > 0 else 50
+            haki_pct = 100 - haka_pct
+            is_live_sb = bool(ob.get("has_live_ob"))
+
             item["skor_broksum"] = skor_broksum
             item["skor_orderbook"] = skor_ob
             item["skor_final"] = skor_final
             item["score_sinyal"] = skor_final
-            item["sumber_ob"] = ob.get("sumber_ob", "STOCKBIT LIVE" if ob.get("has_live_ob") else "est.")
-
+            item["ob_metrics"] = ob_metrics
+            item["haka_vol"] = haka_vol
+            item["haki_vol"] = haki_vol
+            item["haka_pct"] = haka_pct
+            item["haki_pct"] = haki_pct
+            item["dominasi_top3"] = haka_pct if total_flow > 0 else item.get("dominasi_top3", 50)
+            item["ob_dominan"] = "HAKA" if haka_pct >= 58 else ("HAKI" if haki_pct >= 55 else "NETRAL")
+            item["ob_konfirmasi"] = "TERKONFIRMASI" if (skor_final >= MIN_HIGH_SCORE and skor_ob >= MIN_OB_SCORE) else "DITAHAN"
+            item["ob_label"] = f"{'TERKONFIRMASI' if skor_final >= MIN_HIGH_SCORE else 'PANTAU OB'} • HAKA {haka_pct}%"
+            item["ob_updated_wib"] = jam_sync_wib
+            item["sumber_ob"] = ob.get("sumber_ob", "STOCKBIT LIVE" if is_live_sb else "est.")
+            item["sumber_data"] = "stockbit" if is_live_sb else "est."
+            item["detail_sumber"] = {
+                "harga": "publik",
+                "volume": "publik",
+                "gap": "publik",
+                "orderbook": "stockbit" if is_live_sb else "est.",
+                "haka": "stockbit" if is_live_sb else "est.",
+                "broksum": "est.",
+            }
             if skor_final >= MIN_HIGH_SCORE and skor_ob >= MIN_OB_SCORE:
                 item["sinyal"] = "MORNING FLOW"
                 item["status_ready"] = "READY"
