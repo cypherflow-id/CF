@@ -581,6 +581,11 @@
     const katalisTag = item.tipe_katalis || "AKUMULASI INSTITUSI";
     const horizon = item.horizon_waktu || "1 – 6 Bulan";
     const histPrices = toArrayInvSafe(item.history_prices || item.weekly_prices || item.sparkline);
+    const adRising = item.ad_rising !== false;
+    const mfiVal = Number(item.mfi ?? 0);
+    const rvolVal = Number(item.rvol ?? item.lonjakan_volume ?? 1).toFixed(1);
+    const atrPct = Number(item.atr_pct ?? 0);
+    const rsText = item.rs_ihsg != null && item.rs_ihsg !== "" ? `${Number(item.rs_ihsg) >= 0 ? "+" : ""}${Number(item.rs_ihsg).toFixed(1)}%` : ""; 
 
     const swingBadge =
       item.status_swing === "TP_HIT"
@@ -644,6 +649,13 @@
                 : `<span>Zona <strong class="text-white">${formatAngkaInv(akumMin)}–${formatAngkaInv(akumMax)}</strong></span>
                    <span>Target <strong class="text-[#10B981]">${formatAngkaInv(tp)}</strong></span>
                    <span>Risiko <strong class="text-[#F43F5E]">${formatAngkaInv(sl)}</strong></span>`}
+            </div>
+            <div class="flex items-center gap-2 flex-wrap mt-2 text-[10px] font-mono">
+              <span class="px-2 py-0.5 rounded ${adRising ? "bg-emerald-500/10 border-emerald-400/30 text-emerald-300" : "bg-[#222732] border-[#2A303C] text-slate-300"} border">AD Line ${adRising ? "Naik ▲" : "Netral"}</span>
+              <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">MFI14 <strong class="text-emerald-300">${mfiVal > 0 ? mfiVal : "-"}</strong></span>
+              <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">RVOL <strong class="text-[#D4AF6A]">${rvolVal}x</strong></span>
+              ${atrPct > 0 ? `<span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-300">ATR ${atrPct}%</span>` : ""}
+              ${rsText ? `<span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">RS IHSG <strong class="text-emerald-300">${rsText}</strong></span>` : ""}
             </div>
           </div>
 
@@ -923,6 +935,7 @@
       `Acuan EOD: ${eodDate}`,
       `Emiten: ${item.ticker} (READY • Confidence ${score}/100 • ${item.tipe_katalis || "AKUMULASI INSTITUSI"})`,
       `Harga Terakhir: ${fmtIdrInv(cal.live)}`,
+      `Indikator Akumulasi: AD Line ${item.ad_rising !== false ? "Naik" : "Netral"} • MFI14 ${Number(item.mfi ?? 0) > 0 ? item.mfi : "-"} • RVOL ${Number(item.rvol ?? item.lonjakan_volume ?? 1).toFixed(1)}x${Number(item.atr_pct ?? 0) > 0 ? ` • ATR ${item.atr_pct}%` : ""}`, 
       `Zona Akumulasi: ${fmtIdrInv(cal.akumMin)} - ${fmtIdrInv(cal.akumMax)}`,
       `Target Swing (+${cal.tpPct}%): ${fmtIdrInv(cal.tp)}`,
       `Batas Risiko ATR (-${cal.slPct}%): ${fmtIdrInv(cal.sl)}`,
