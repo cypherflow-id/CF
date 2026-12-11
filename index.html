@@ -786,6 +786,7 @@
    var RTDB_TIMEOUT_MS = 4500;
    var MIN_SCORE = 70;
    window.MIN_SCORE = MIN_SCORE;
+   window.MIN_SIGNAL_SCORE = MIN_SCORE;
    window.formatAngkaLokal = window.formatAngkaLokal || function (val) {
      var n = Math.round(Number(val) || 0);
      return n > 0 ? n.toLocaleString('id-ID') : '-';
@@ -2653,10 +2654,10 @@
   </script>
   <!-- Application Scripts -->
  <!-- Application Scripts -->
-<script src="./app.js?v=20261210_v21" onerror="window.__scriptLoadErrors.push('app.js')"></script>
-<script src="./bpjs.js?v=20261210_v21" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
-<script src="./scalping.js?v=20261210_v21" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
-<script src="./investment.js?v=20261210_v21" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
+<script src="./app.js?v=20261211_v22" onerror="window.__scriptLoadErrors.push('app.js')"></script>
+<script src="./bpjs.js?v=20261211_v22" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
+<script src="./scalping.js?v=20261211_v22" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
+<script src="./investment.js?v=20261211_v22" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
 
   <!-- Post-Module Market Shock Guard Enforcer (Guarantees Morning & Intraday Cards Obey Firebase Block Status) -->
   <script>
