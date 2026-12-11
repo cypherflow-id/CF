@@ -4,11 +4,11 @@ on:
   schedule:
     # 1. Jadwal Utama Sinyal & Makro Pagi (07:45 WIB = 00:45 UTC, Senin - Jumat)
     - cron: '45 0 * * 1-5'
-    # 2. Cadangan Sinyal Pagi (08:15 WIB = 01:15 UTC -> otomatis skip jika 07:45 sudah sukses)
+    # 2. Cadangan Sinyal Pagi (08:15 WIB = 01:15 UTC)
     - cron: '15 1 * * 1-5'
     # 3. BPJS Morning Tahap 1: Pemanasan Token API OB & Cek Macro Risk Guard (08:40 WIB = 01:40 UTC, Senin - Jumat)
     - cron: '40 1 * * 1-5'
-    # 4. BPJS Morning Tahap 2: Watcher IEP/IEV & HAKA/HAKI 09:00-09:01:30 (08:54 WIB = 01:54 UTC, Senin - Jumat)
+    # 4. BPJS Morning Tahap 2: Watcher IEP/IEV & HAKA/HAKI 08:50 WIB (01:50 UTC, Senin - Jumat)
     - cron: '50 1 * * 1-5'
     # 5. Update Berita & Harga Live Saat Jam Bursa (09:00 - 16:50 WIB = 02:00 - 09:50 UTC, Senin - Jumat)
     - cron: '*/10 2-9 * * 1-5'
@@ -27,20 +27,13 @@ on:
         default: 'full'
 
 env:
-  MIN_SIGNAL_SCORE: '70'
+  MIN_SIGNAL_SCORE: '80'
   MIN_OB_SCORE: '60'
   OB_API_URL: ${{ secrets.OB_API_URL }}
   OB_COOKIE: ${{ secrets.OB_COOKIE }}
 
 jobs:
-  # JOB 1: Engine Utama Node.js (Berita, Makro, Morning Flow, Intraday, Catalyst & Accum, Log)
   run-engine:
-    if: >-
-      (github.event_name == 'schedule' &&
-       github.event.schedule != '40 1 * * 1-5' &&
-       github.event.schedule != '50 1 * * 1-5') ||
-      (github.event_name == 'workflow_dispatch' &&
-       github.event.inputs.mode != 'bpjs_morning')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -60,6 +53,9 @@ jobs:
           INPUT_MODE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode || 'auto' }}
           IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
           MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
+          MIN_OB_SCORE: ${{ env.MIN_OB_SCORE }}
+          OB_API_URL: ${{ secrets.OB_API_URL }}
+          OB_COOKIE: ${{ secrets.OB_COOKIE }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -72,93 +68,3 @@ jobs:
           fi
           echo "Menjalankan $ENGINE_PATH ..."
           node "$ENGINE_PATH"
-
-  # JOB 2: Mesin BPJS Python (EOD 18:30 WIB & Morning OrderBook 08:40 / 08:54 WIB)
-  run-bpjs:
-    needs: [run-engine]
-    if: >-
-      always() &&
-      ((github.event_name == 'schedule' &&
-        (github.event.schedule == '30 11 * * 1-5' ||
-         github.event.schedule == '40 1 * * 1-5' ||
-         github.event.schedule == '54 1 * * 1-5')) ||
-       (github.event_name == 'workflow_dispatch' &&
-        (github.event.inputs.mode == 'bpjs_eod' ||
-         github.event.inputs.mode == 'bpjs_morning' ||
-         github.event.inputs.mode == 'full' ||
-         github.event.inputs.mode == 'auto')))
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      group: star-group-bpjs-engine
-      cancel-in-progress: false
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install Dependencies Python
-        run: |
-          python -m pip install --upgrade pip
-          pip install requests
-          REQ_PATH=$(find . -maxdepth 3 -name "requirements.txt" | head -n 1)
-          if [ -n "$REQ_PATH" ]; then
-            pip install -r "$REQ_PATH"
-          fi
-
-      - name: Jalankan BPJS EOD Sore (18:30 WIB)
-        if: >-
-          github.event.schedule == '30 11 * * 1-5' ||
-          (github.event_name == 'workflow_dispatch' &&
-           (github.event.inputs.mode == 'bpjs_eod' ||
-            github.event.inputs.mode == 'full' ||
-            github.event.inputs.mode == 'auto'))
-        continue-on-error: true
-        env:
-          IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
-          MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
-          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          EOD_PY=$(find . -maxdepth 3 -name "cron_bpjs_eod.py" | head -n 1)
-          if [ -z "$EOD_PY" ]; then
-            echo "INFO: cron_bpjs_eod.py belum ada di repo, dilewati (sudah ditangani engine.js)."
-            exit 0
-          fi
-          python "$EOD_PY"
-
-      - name: Jalankan BPJS Morning OrderBook (08:40 & 08:54 WIB)
-        if: >-
-          github.event.schedule == '40 1 * * 1-5' ||
-          github.event.schedule == '54 1 * * 1-5' ||
-          (github.event_name == 'workflow_dispatch' &&
-           (github.event.inputs.mode == 'bpjs_morning' ||
-            github.event.inputs.mode == 'full' ||
-            github.event.inputs.mode == 'auto'))
-        continue-on-error: true
-        env:
-          SCHEDULE_CRON: ${{ github.event.schedule }}
-          IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
-          MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
-          MIN_OB_SCORE: ${{ env.MIN_OB_SCORE }}
-          ORDERBOOK_API_URL: ${{ secrets.ORDERBOOK_API_URL }}
-          ORDERBOOK_API_TOKEN: ${{ secrets.ORDERBOOK_API_TOKEN }}
-          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          MORNING_PY=$(find . -maxdepth 3 -name "cron_bpjs_morning_ob.py" | head -n 1)
-          if [ -z "$MORNING_PY" ]; then
-            echo "INFO: cron_bpjs_morning_ob.py belum ada di repo, dilewati (sudah ditangani engine.js)."
-            exit 0
-          fi
-          if [ "${{ github.event.schedule }}" = "40 1 * * 1-5" ]; then
-            python "$MORNING_PY" --mode warmup
-          else
-            python "$MORNING_PY" --mode watch
-          fi
