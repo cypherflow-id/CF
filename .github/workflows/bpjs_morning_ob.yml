@@ -1,0 +1,51 @@
+name: CypherFlow — STAR GROUP | BPJS Pre-Open Order Book
+
+on:
+  schedule:
+    # Tahap 1: Warmup & cek koneksi Stockbit OB (08:40 WIB = 01:40 UTC, Senin - Jumat)
+    - cron: '40 1 * * 1-5'
+    # Tahap 2: Watcher IEP & 90 Detik Opening HAKA/HAKI (08:54 WIB = 01:54 UTC, Senin - Jumat)
+    - cron: '54 1 * * 1-5'
+
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Mode eksekusi (warmup / watch)'
+        required: false
+        default: 'watch'
+
+jobs:
+  bpjs-morning-ob:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: cypherflow-bpjs-morning-ob
+      cancel-in-progress: false
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: pip install requests cryptography google-auth
+
+      - name: Jalankan BPJS Morning OB Worker
+        env:
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MIN_SIGNAL_SCORE: '70'
+          MIN_OB_SCORE: '60'
+          OB_API_URL: ${{ secrets.OB_API_URL }}
+          OB_COOKIE: ${{ secrets.OB_COOKIE }}
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python cron_bpjs_morning_ob.py --mode "${{ github.event.inputs.mode }}"
+          else
+            python cron_bpjs_morning_ob.py
+          fi
