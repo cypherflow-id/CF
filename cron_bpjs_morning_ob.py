@@ -638,15 +638,18 @@ def run_watcher():
         print("Menjalankan evaluasi langsung (single-pass) untuk daftar RADAR PRE-OPEN...")
         latest_ob = {}
 
-    # FASE C: Hitung Skor Final & Update Firebase
+   # FASE C: Hitung Skor Final & Update Firebase
     print("Fase C: Menghitung skor final Morning Flow...")
     any_updated = False
     jam_sync_wib = format_jam_wib()
 
     for idx, item in enumerate(daftar_sinyal):
-        if not item or item.get("sinyal") not in radar_statuses:
+        if not item:
             continue
-
+        sinyal_now = str(item.get("sinyal") or "").upper()
+        has_ob_data = item.get("skor_orderbook") is not None and bool(item.get("ob_metrics"))
+        if sinyal_now not in radar_statuses and not (sinyal_now == "MORNING FLOW" and not has_ob_data):
+            continue
         ticker = item["ticker"]
         ob = latest_ob.get(ticker) or fetch_orderbook_snapshot(ticker)
         harga_close = int(item.get("harga_close", 0))
