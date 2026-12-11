@@ -319,6 +319,20 @@
       buy_avg_bandar: avgBandar,
       top_buyers: topBuyers,
       top_sellers: topSellers,
+      ad_rising: raw.ad_rising !== false,
+      mfi: Number(raw.mfi ?? 0),
+      mfi_valid: Boolean(raw.mfi_valid ?? (Number(raw.mfi ?? 0) > 50)),
+      atr_pct: Number(raw.atr_pct ?? 0),
+      atr_value: Number(raw.atr_value ?? 0),
+      rvol: Number(raw.lonjakan_volume ?? raw.rvol ?? 1),
+      has_live_ob: Boolean(raw.has_live_ob === true || sumberData === "asli" || Number(raw.skor_ob || 0) > 0),
+      skor_ob: Number(raw.skor_ob ?? 0),
+      skor_final: Number(raw.skor_final ?? 0),
+      ob_ratio: Number(raw.bid_offer_ratio ?? raw.ob_ratio ?? raw.rasio_bid_offer ?? 0),
+      ob_bid_lot: Number(raw.total_bid_lot ?? raw.bid_lot ?? raw.bid_vol ?? 0),
+      ob_offer_lot: Number(raw.total_offer_lot ?? raw.offer_lot ?? raw.offer_vol ?? 0),
+      ob_haka_pct: Number(raw.persen_haka ?? raw.haka_pct ?? normalizedDom ?? 0),
+      ob_note: String(raw.catatan_ob || raw.alasan_ob || raw.status_ob || "").trim(),
       history_prices: historyPrices
     });
 
@@ -490,8 +504,8 @@
       `CypherFlow — STAR GROUP (Morning Flow Screener)`,
       `Terdeteksi: ${tanggalCall} (${jamCall})`,
       `Emiten: ${item.ticker} (READY • ${displaySinyal} • Confidence ${ev.skor}/100 • ${displayStatusLive})`,
-      `Aliran Dana: ${item.status_bandar || "Akumulasi Terukur"} (Dominasi Top 3: ${item.dominasi_top3 || 0}%)`,
-      `Close / Avg Bandar: ${fmtIdr(item.harga_close)} / Rp ${item.buy_avg_bandar || item.harga_close}`,
+      `Indikator Flow: AD Line ${item.ad_rising ? "Naik" : "Datar"} • MFI14 ${item.mfi > 0 ? item.mfi : "-"} • RVOL ${item.rvol}x`,
+      `Status Order Book: ${item.has_live_ob ? `Terkonfirmasi (Skor OB ${item.skor_ob || ev.skor}/100)` : "Radar Pre-Open (Menunggu 08:55 WIB)"}`,
       openLine,
       `Area Pantau 09:00: ${fmtIdr(item.max_beli_pagi)}`,
       `Resistance Terdekat (+${tpPct}%): ${fmtIdr(item.target_tp)}`,
@@ -725,7 +739,9 @@
                  <span class="text-slate-600">•</span>
                  <span>Risiko <strong class="text-rose-400">${fmtNum(item.cut_loss)}</strong></span>`}
             <span class="hidden sm:inline text-slate-600">•</span>
-            <span class="hidden sm:inline">Dom <strong class="text-slate-200">${item.dominasi_top3 || 0}%</strong></span>
+            <span class="hidden sm:inline">MFI14 <strong class="text-emerald-300">${item.mfi > 0 ? item.mfi : "-"}</strong></span>
+            <span class="hidden sm:inline text-slate-600">•</span>
+            <span class="hidden sm:inline">RVOL <strong class="text-slate-200">${item.rvol}x</strong></span>
           </div>
           <div class="flex items-center gap-2.5">
             <button type="button" onclick="bukaModalChart('${escAttr(item.ticker)}', 'BPJS')" class="text-[#D4AF6A] font-bold hover:underline">Peta Level ⤢</button>
@@ -740,8 +756,9 @@
             <div class="flex items-center gap-2 flex-wrap">
               <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-bold">READY • ${ev.skor}/100</span>
               <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-200">${wrText}</span>
-              <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">Est. Dom Top 3: ${item.dominasi_top3 || 0}%</span>
-              <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">Est. Avg Bandar: ${isLocked ? "PRO" : (item.buy_avg_bandar || item.harga_close)}</span>
+              <span class="px-2 py-0.5 rounded-full ${item.ad_rising ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300" : "bg-[#222732] border-[#2A303C] text-slate-300"} border">AD Line: ${item.ad_rising ? "Naik ▲" : "Netral"}</span>
+              <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-200">MFI14: ${item.mfi > 0 ? item.mfi : "-"}</span>
+              <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">RVOL: ${item.rvol}x${item.atr_pct > 0 ? ` • ATR ${item.atr_pct}%` : ""}</span>
             </div>
             <span class="text-[10px] text-slate-400">Terdeteksi: ${escHtml(tanggalCall)} • ${escHtml(jamUpdateWIB)}</span>
           </div>
@@ -770,17 +787,36 @@
               </p>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#1A1E26] p-3.5 rounded-xl border border-[#2A303C]">
-              <div>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-[#D4AF6A] block mb-1.5">Top 5 Net Buyer (tidak tersedia)</span>
-                ${buyersHtml}
+            <div class="bg-[#1A1E26] p-3.5 rounded-xl border border-[#2A303C] space-y-2.5">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-[#D4AF6A]">Radar Order Book (08:55 – 09:01 WIB)</span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full border font-bold ${item.has_live_ob ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/40" : "bg-[#222732] text-slate-300 border-[#2A303C]"}">
+                  ${item.has_live_ob ? `TERVERIFIKASI OB • ${item.skor_ob || ev.skor}/100` : "MENUNGGU OB 08:55"}
+                </span>
               </div>
-              <div>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-rose-400 block mb-1.5">Top 5 Net Seller (tidak tersedia)</span>
-                ${sellersHtml}
-              </div>
+              ${item.has_live_ob ? `
+                <div class="grid grid-cols-3 gap-2 text-center font-mono">
+                  <div class="bg-[#12151A] border border-[#2A303C] rounded-lg p-2">
+                    <span class="text-[9px] text-slate-400 block">Bid / Offer</span>
+                    <strong class="text-xs text-emerald-300">${item.ob_ratio > 0 ? item.ob_ratio.toFixed(2) + "x" : "Positif"}</strong>
+                  </div>
+                  <div class="bg-[#12151A] border border-[#2A303C] rounded-lg p-2">
+                    <span class="text-[9px] text-slate-400 block">Antrean Lot</span>
+                    <strong class="text-[11px] text-white">${item.ob_bid_lot > 0 ? `${fmtNum(item.ob_bid_lot)} vs ${fmtNum(item.ob_offer_lot)}` : `HAKA ${item.ob_haka_pct}%`}</strong>
+                  </div>
+                  <div class="bg-[#12151A] border border-[#2A303C] rounded-lg p-2">
+                    <span class="text-[9px] text-slate-400 block">Skor Final</span>
+                    <strong class="text-xs text-[#D4AF6A]">${item.skor_final > 0 ? item.skor_final : ev.skor}/100</strong>
+                  </div>
+                </div>
+                ${item.ob_note ? `<p class="text-[11px] text-slate-300 font-mono">${escHtml(item.ob_note)}</p>` : ""}
+              ` : `
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                  Kandidat lolos saringan aliran dana EOD (AD Line &amp; MFI14). Data antrean Bid/Offer &amp; tekanan HAKA otomatis masuk pada jendela <strong class="text-slate-200">08:55 – 09:01 WIB</strong>.
+                </p>
+              `}
             </div>
-
+            
             <div class="bg-[#1A1E26] border border-[#2A303C] px-3.5 py-3 rounded-xl">
               <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold block mb-0.5">Catatan Aliran Dana &amp; Teknikal</span>
               <p class="text-xs text-slate-200 leading-relaxed">${escHtml(item.alasan || "Dominasi pembeli terukur di atas rata-rata likuiditas harian.")}</p>
