@@ -773,7 +773,7 @@ def run_watcher():
 def detect_default_mode() -> str:
     if SCHEDULE_CRON == "40 1 * * 1-5":
         return "warmup"
-    if SCHEDULE_CRON == "54 1 * * 1-5":
+    if SCHEDULE_CRON == "50 1 * * 1-5":
         return "watch"
     t = now_wib()
     if t.hour < 8 or (t.hour == 8 and t.minute < 50):
