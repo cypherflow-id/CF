@@ -527,12 +527,12 @@ function syncMarketShockGuardUI() {
     if (morningTopPicks) morningTopPicks.classList.remove("hidden");
     if (morningListSec) morningListSec.classList.remove("hidden");
     if (morningPill) {
-      morningPill.textContent = "HANYA READY • CONFIDENCE ≥ 80";
+      morningPill.textContent = "HANYA READY • CONFIDENCE ≥ 70";
       morningPill.className =
         "px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-mono font-extrabold text-emerald-300";
     }
     if (statValidSubEl) {
-      statValidSubEl.textContent = "CONFIDENCE ≥ 80";
+      statValidSubEl.textContent = "CONFIDENCE ≥ 70";
       statValidSubEl.className =
         "hidden sm:inline text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold";
     }
