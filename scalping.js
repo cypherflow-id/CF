@@ -409,9 +409,12 @@ function buatBarisWatchlistScalping(s, isLocked) {
   const winrate = hitungWinrateScalpEstimasi(s);
   const scoreVal = Number(s.score_sinyal || s.confidence || s.score || SCALP_MIN_SCORE);
 
-  const freqSpike = Number(s.freq_spike ?? s.lonjakan_frekuensi ?? s.lonjakan_5m ?? 1.5).toFixed(1);
-  const volSpike = Number(s.vol_spike ?? s.volume_spike ?? s.lonjakan_volume ?? s.rvol ?? 1.8).toFixed(1);
-  const tagText = s.sinyal_tag || s.status_scalp || (Number(freqSpike) >= 2.0 ? "FREQ SPIKE" : "VWAP BREAK");
+  const rvolVal = Number(s.rvol ?? s.lonjakan_volume ?? s.vol_spike ?? s.volume_spike ?? 1.5).toFixed(1);
+  const bopVal = Number(s.bop ?? s.balance_of_power ?? 0);
+  const bopText = bopVal !== 0 ? `${bopVal > 0 ? "+" : ""}${bopVal.toFixed(2)}` : "Positif";
+  const vwapVal = Number(s.vwap ?? 0);
+  const atrPct = Number(s.atr_pct ?? 0);
+  const tagText = s.sinyal_tag || s.status_scalp || (bopVal > 0 ? "VWAP + BOP" : "VWAP BREAK");
 
   const statusBadge =
     s.status_eksekusi === "TP_HIT"
@@ -475,6 +478,12 @@ function buatBarisWatchlistScalping(s, isLocked) {
             <span>TP <strong class="text-[#10B981]">${formatAngkaLokal(tp)}</strong></span>
             <span>SL <strong class="text-[#F43F5E]">${formatAngkaLokal(sl)}</strong></span>
           </div>
+          <div class="flex items-center gap-2 flex-wrap mt-2 text-[10px] font-mono">
+            <span class="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-400/30 text-emerald-300">VWAP ${vwapVal > 0 ? formatAngkaLokal(vwapVal) : "Above"}</span>
+            <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">BOP <strong class="${bopVal >= 0 ? "text-emerald-300" : "text-rose-400"}">${bopText}</strong></span>
+            <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">RVOL <strong class="text-[#D4AF6A]">${rvolVal}x</strong></span>
+            ${atrPct > 0 ? `<span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-300">ATR ${atrPct}%</span>` : ""}
+          </div>
         </div>
 
         <div class="hidden sm:flex flex-col items-center justify-center shrink-0">
@@ -496,7 +505,7 @@ function buatBarisWatchlistScalping(s, isLocked) {
               <div class="sm:hidden">${sparklineHtml}</div>
               <div class="text-[11px] text-slate-400">
                 <div class="font-semibold text-white">Struktur Level Intraday Terkalibrasi Fraksi BEI</div>
-                <div class="font-mono text-[10px]">VWAP: ${s.vwap ? formatAngkaLokal(s.vwap) : "Di Atas VWAP"} • Freq ${freqSpike}x • Vol ${volSpike}x</div>
+                <div class="font-mono text-[10px]">VWAP: ${vwapVal > 0 ? formatAngkaLokal(vwapVal) : "Di Atas VWAP"} • BOP ${bopText} • RVOL ${rvolVal}x${atrPct > 0 ? ` • ATR ${atrPct}%` : ""}</div>
               </div>
             </div>
             <button type="button" onclick="bukaModalChart('${escHtml(s.ticker)}', 'SCALPING')" class="px-3 py-1.5 rounded-lg bg-[#D4AF6A]/15 hover:bg-[#D4AF6A]/25 border border-[#D4AF6A]/40 text-[#D4AF6A] font-mono font-bold text-[11px] shrink-0 transition">
