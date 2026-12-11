@@ -6,19 +6,23 @@ on:
     - cron: '45 0 * * 1-5'
     # 2. Cadangan Sinyal Pagi (08:15 WIB = 01:15 UTC)
     - cron: '15 1 * * 1-5'
-    # 3. Update Berita & Harga Live Saat Jam Bursa (09:00 - 16:50 WIB = 02:00 - 09:50 UTC, Senin - Jumat)
+    # 3. BPJS Morning Tahap 1: Pemanasan Token API OB (08:40 WIB = 01:40 UTC, Senin - Jumat)
+    - cron: '40 1 * * 1-5'
+    # 4. BPJS Morning Tahap 2: Watcher IEP & HAKA/HAKI 08:50 WIB (01:50 UTC, Senin - Jumat)
+    - cron: '50 1 * * 1-5'
+    # 5. Update Berita & Harga Live Saat Jam Bursa (09:00 - 16:50 WIB = 02:00 - 09:50 UTC, Senin - Jumat)
     - cron: '*/10 2-9 * * 1-5'
-    # 4. BPJS EOD Sore: Seleksi Kandidat & Simpan skor_broksum (18:30 WIB = 11:30 UTC, Senin - Jumat)
+    # 6. BPJS EOD Sore: Seleksi Kandidat & Simpan skor_broksum (18:30 WIB = 11:30 UTC, Senin - Jumat)
     - cron: '30 11 * * 1-5'
-    # 5. Update Berita & Makro Luar Jam Bursa (07:20 WIB & 17:20 - 00:20 WIB, Senin - Jumat)
+    # 7. Update Berita & Makro Luar Jam Bursa (07:20 WIB & 17:20 - 00:20 WIB, Senin - Jumat)
     - cron: '20 0,10-17 * * 1-5'
-    # 6. Update Berita Akhir Pekan (09:20, 13:20, 17:20, 21:20 WIB, Sabtu - Minggu)
+    # 8. Update Berita Akhir Pekan (09:20, 13:20, 17:20, 21:20 WIB, Sabtu - Minggu)
     - cron: '20 2,6,10,14 * * 6,0'
 
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Mode eksekusi (full / auto / investment / intraday / news_only / bpjs_eod)'
+        description: 'Mode eksekusi (full / auto / investment / intraday / news_only / bpjs_eod / bpjs_morning)'
         required: false
         default: 'full'
 
@@ -27,10 +31,11 @@ env:
   MIN_OB_SCORE: '60'
   OB_API_URL: ${{ secrets.OB_API_URL }}
   OB_COOKIE: ${{ secrets.OB_COOKIE }}
+
 jobs:
   run-engine:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     concurrency:
       group: star-group-node-engine
       cancel-in-progress: false
@@ -38,12 +43,43 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # JALUR A: Khusus BPJS Morning OB (08:40 & 08:50 WIB atau manual bpjs_morning)
+      - name: Setup Python 3.11 (BPJS Morning OB)
+        if: github.event.schedule == '40 1 * * 1-5' || github.event.schedule == '50 1 * * 1-5' || github.event.inputs.mode == 'bpjs_morning'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Jalankan BPJS Morning OB Worker
+        if: github.event.schedule == '40 1 * * 1-5' || github.event.schedule == '50 1 * * 1-5' || github.event.inputs.mode == 'bpjs_morning'
+        env:
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
+          MIN_OB_SCORE: ${{ env.MIN_OB_SCORE }}
+          OB_API_URL: ${{ secrets.OB_API_URL }}
+          OB_COOKIE: ${{ secrets.OB_COOKIE }}
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          pip install -q requests cryptography google-auth
+          OB_PATH=$(find . -maxdepth 3 -name "cron_bpjs_morning_ob.py" | head -n 1)
+          if [ -z "$OB_PATH" ]; then
+            echo "WARNING: File cron_bpjs_morning_ob.py tidak ditemukan."
+            exit 1
+          fi
+          echo "Menjalankan $OB_PATH ..."
+          python "$OB_PATH"
+
+      # JALUR B: Engine Utama Node.js (Semua jadwal selain 08:40 & 08:50 WIB)
       - name: Setup Node.js 20
+        if: github.event.schedule != '40 1 * * 1-5' && github.event.schedule != '50 1 * * 1-5' && github.event.inputs.mode != 'bpjs_morning'
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
       - name: Jalankan Engine
+        if: github.event.schedule != '40 1 * * 1-5' && github.event.schedule != '50 1 * * 1-5' && github.event.inputs.mode != 'bpjs_morning'
         env:
           INPUT_MODE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode || 'auto' }}
           IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
