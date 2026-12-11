@@ -10,7 +10,7 @@
    ============================================================================ */
 
 (function () {
-  const BPJS_MIN_CONFIDENCE = Number(window.MIN_SCORE || 70);
+  const BPJS_MIN_CONFIDENCE = Number(window.MIN_SIGNAL_SCORE || window.MIN_SCORE || 70);
   window.__cfExpandedCards = window.__cfExpandedCards || new Set();
   window.__cfRenderedFlags = window.__cfRenderedFlags || { bpjs: false, scalp: false, inv: false };
 
@@ -295,7 +295,84 @@
 
     const rawSinyal = String(raw.sinyal || raw.signal || "VALID BPJS").trim().toUpperCase();
     const rawReady = String(raw.status_ready || "READY").trim().toUpperCase();
+    const obMetrics = raw.ob_metrics && typeof raw.ob_metrics === "object" ? raw.ob_metrics : {};
+    const skorObVal = firstPositiveNum(
+      raw.skor_orderbook,
+      raw.skor_ob,
+      raw.orderbook_score,
+      raw.ob_score,
+      obMetrics.skor,
+      obMetrics.score
+    );
+    const obRatioVal = firstPositiveNum(
+      raw.bid_offer_ratio,
+      raw.ob_ratio,
+      raw.rasio_bid_offer,
+      obMetrics.bid_offer_ratio,
+      obMetrics.ratio,
+      obMetrics.bo_ratio
+    );
+    const obBidLotVal = firstPositiveNum(
+      raw.total_bid_lot,
+      raw.bid_lot,
+      raw.bid_vol,
+      obMetrics.total_bid_lot,
+      obMetrics.bid_lot,
+      obMetrics.bid_vol
+    );
+    const obOfferLotVal = firstPositiveNum(
+      raw.total_offer_lot,
+      raw.offer_lot,
+      raw.offer_vol,
+      obMetrics.total_offer_lot,
+      obMetrics.offer_lot,
+      obMetrics.offer_vol
+    );
+    const obHakaVal = firstPositiveNum(
+      raw.haka_pct,
+      raw.persen_haka,
+      raw.beli_haka,
+      obMetrics.haka_pct,
+      obMetrics.persen_haka,
+      obMetrics.buy_pressure_pct,
+      normalizedDom
+    );
+    const obLabelVal = String(
+      raw.ob_label ||
+      raw.status_orderbook ||
+      raw.status_ob ||
+      obMetrics.label ||
+      obMetrics.status ||
+      ""
+    ).trim();
+    const obNoteVal = String(
+      raw.catatan_orderbook ||
+      raw.alasan_orderbook ||
+      raw.catatan_ob ||
+      raw.alasan_ob ||
+      obMetrics.note ||
+      obMetrics.reason ||
+      obMetrics.summary ||
+      ""
+    ).trim();
+    const obUpdatedVal = String(
+      raw.updated_ob_at ||
+      raw.ob_updated_at ||
+      obMetrics.updated_at ||
+      ""
+    ).trim();
     const sumberData = String(raw.sumber_data || (raw.has_live_ob === true ? "asli" : "est.")).toLowerCase();
+    const hasLiveOb = Boolean(
+      raw.has_live_ob === true ||
+      raw.ob_verified === true ||
+      raw.is_ob_ready === true ||
+      sumberData === "asli" ||
+      skorObVal > 0 ||
+      obRatioVal > 0 ||
+      obBidLotVal > 0 ||
+      obLabelVal !== "" ||
+      obNoteVal !== ""
+    );
     const topBuyers = toArraySafe(raw.top_buyers);
     const topSellers = toArraySafe(raw.top_sellers);
     const historyPrices = toArraySafe(raw.history_prices || raw.intraday_prices || raw.sparkline);
@@ -325,17 +402,18 @@
       atr_pct: Number(raw.atr_pct ?? 0),
       atr_value: Number(raw.atr_value ?? 0),
       rvol: Number(raw.lonjakan_volume ?? raw.rvol ?? 1),
-      has_live_ob: Boolean(raw.has_live_ob === true || sumberData === "asli" || Number(raw.skor_ob || 0) > 0),
-      skor_ob: Number(raw.skor_ob ?? 0),
-      skor_final: Number(raw.skor_final ?? 0),
-      ob_ratio: Number(raw.bid_offer_ratio ?? raw.ob_ratio ?? raw.rasio_bid_offer ?? 0),
-      ob_bid_lot: Number(raw.total_bid_lot ?? raw.bid_lot ?? raw.bid_vol ?? 0),
-      ob_offer_lot: Number(raw.total_offer_lot ?? raw.offer_lot ?? raw.offer_vol ?? 0),
-      ob_haka_pct: Number(raw.persen_haka ?? raw.haka_pct ?? normalizedDom ?? 0),
-      ob_note: String(raw.catatan_ob || raw.alasan_ob || raw.status_ob || "").trim(),
+      has_live_ob: hasLiveOb,
+      skor_ob: skorObVal,
+      skor_final: firstPositiveNum(raw.skor_final, skorObVal, normalizedScore),
+      ob_ratio: obRatioVal,
+      ob_bid_lot: obBidLotVal,
+      ob_offer_lot: obOfferLotVal,
+      ob_haka_pct: obHakaVal,
+      ob_label: obLabelVal,
+      ob_note: obNoteVal,
+      ob_updated_at: obUpdatedVal,
       history_prices: historyPrices
     });
-
     if (ticker) {
       window.__cfSignalMetaByTicker = window.__cfSignalMetaByTicker || {};
       window.__cfSignalMetaByTicker[ticker] = Object.assign(
@@ -790,8 +868,14 @@
             <div class="bg-[#1A1E26] p-3.5 rounded-xl border border-[#2A303C] space-y-2.5">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-[#D4AF6A]">Radar Order Book (08:55 – 09:01 WIB)</span>
-                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full border font-bold ${item.has_live_ob ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/40" : "bg-[#222732] text-slate-300 border-[#2A303C]"}">
-                  ${item.has_live_ob ? `TERVERIFIKASI OB • ${item.skor_ob || ev.skor}/100` : "MENUNGGU OB 08:55"}
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full border font-bold ${
+                  !item.has_live_ob
+                    ? "bg-[#222732] text-slate-300 border-[#2A303C]"
+                    : /LEMAH|BATAL|DISTRIBUSI|HOLD/i.test(item.ob_label)
+                    ? "bg-amber-500/15 text-amber-300 border-amber-400/40"
+                    : "bg-emerald-500/15 text-emerald-300 border-emerald-400/40"
+                }">
+                  ${item.has_live_ob ? `${escHtml(item.ob_label || "TERVERIFIKASI OB")} • ${item.skor_ob || ev.skor}/100` : "MENUNGGU OB 08:55"}
                 </span>
               </div>
               ${item.has_live_ob ? `
@@ -801,15 +885,24 @@
                     <strong class="text-xs text-emerald-300">${item.ob_ratio > 0 ? item.ob_ratio.toFixed(2) + "x" : "Positif"}</strong>
                   </div>
                   <div class="bg-[#12151A] border border-[#2A303C] rounded-lg p-2">
-                    <span class="text-[9px] text-slate-400 block">Antrean Lot</span>
-                    <strong class="text-[11px] text-white">${item.ob_bid_lot > 0 ? `${fmtNum(item.ob_bid_lot)} vs ${fmtNum(item.ob_offer_lot)}` : `HAKA ${item.ob_haka_pct}%`}</strong>
+                    <span class="text-[9px] text-slate-400 block">${item.ob_bid_lot > 0 ? "Antrean & HAKA" : "Tekanan HAKA"}</span>
+                    <strong class="text-[11px] text-white">${
+                      item.ob_bid_lot > 0
+                        ? `${fmtNum(item.ob_bid_lot)} vs ${fmtNum(item.ob_offer_lot)}${item.ob_haka_pct > 0 ? ` (${item.ob_haka_pct}%)` : ""}`
+                        : `HAKA ${item.ob_haka_pct}%`
+                    }</strong>
                   </div>
                   <div class="bg-[#12151A] border border-[#2A303C] rounded-lg p-2">
-                    <span class="text-[9px] text-slate-400 block">Skor Final</span>
-                    <strong class="text-xs text-[#D4AF6A]">${item.skor_final > 0 ? item.skor_final : ev.skor}/100</strong>
+                    <span class="text-[9px] text-slate-400 block">Skor OB / Final</span>
+                    <strong class="text-xs text-[#D4AF6A]">${item.skor_ob > 0 ? item.skor_ob : (item.skor_final > 0 ? item.skor_final : ev.skor)}/100</strong>
                   </div>
                 </div>
-                ${item.ob_note ? `<p class="text-[11px] text-slate-300 font-mono">${escHtml(item.ob_note)}</p>` : ""}
+                ${item.ob_note || item.ob_updated_at ? `
+                  <div class="flex items-center justify-between gap-2 flex-wrap text-[11px] font-mono text-slate-300">
+                    <span>${item.ob_note ? escHtml(item.ob_note) : "Data Order Book 08:55 WIB terverifikasi."}</span>
+                    ${item.ob_updated_at ? `<span class="text-[10px] text-slate-400">Sync OB: ${escHtml(fmtWaktuWibSafe(item.ob_updated_at))}</span>` : ""}
+                  </div>
+                ` : ""}
               ` : `
                 <p class="text-[11px] text-slate-400 leading-relaxed">
                   Kandidat lolos saringan aliran dana EOD (AD Line &amp; MFI14). Data antrean Bid/Offer &amp; tekanan HAKA otomatis masuk pada jendela <strong class="text-slate-200">08:55 – 09:01 WIB</strong>.
