@@ -6,32 +6,27 @@ on:
     - cron: '45 0 * * 1-5'
     # 2. Cadangan Sinyal Pagi (08:15 WIB = 01:15 UTC)
     - cron: '15 1 * * 1-5'
-    # 3. BPJS Morning Tahap 1: Pemanasan Token API OB & Cek Macro Risk Guard (08:40 WIB = 01:40 UTC, Senin - Jumat)
-    - cron: '40 1 * * 1-5'
-    # 4. BPJS Morning Tahap 2: Watcher IEP/IEV & HAKA/HAKI 08:50 WIB (01:50 UTC, Senin - Jumat)
-    - cron: '50 1 * * 1-5'
-    # 5. Update Berita & Harga Live Saat Jam Bursa (09:00 - 16:50 WIB = 02:00 - 09:50 UTC, Senin - Jumat)
+    # 3. Update Berita & Harga Live Saat Jam Bursa (09:00 - 16:50 WIB = 02:00 - 09:50 UTC, Senin - Jumat)
     - cron: '*/10 2-9 * * 1-5'
-    # 6. BPJS EOD Sore: Seleksi Kandidat WATCHLIST PAGI & Simpan skor_broksum (18:30 WIB = 11:30 UTC, Senin - Jumat)
+    # 4. BPJS EOD Sore: Seleksi Kandidat & Simpan skor_broksum (18:30 WIB = 11:30 UTC, Senin - Jumat)
     - cron: '30 11 * * 1-5'
-    # 7. Update Berita & Makro Luar Jam Bursa (07:20 WIB & 17:20 - 00:20 WIB, Senin - Jumat)
+    # 5. Update Berita & Makro Luar Jam Bursa (07:20 WIB & 17:20 - 00:20 WIB, Senin - Jumat)
     - cron: '20 0,10-17 * * 1-5'
-    # 8. Update Berita Akhir Pekan (09:20, 13:20, 17:20, 21:20 WIB, Sabtu - Minggu)
+    # 6. Update Berita Akhir Pekan (09:20, 13:20, 17:20, 21:20 WIB, Sabtu - Minggu)
     - cron: '20 2,6,10,14 * * 6,0'
 
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Mode eksekusi (full / auto / investment / intraday / news_only / bpjs_eod / bpjs_morning)'
+        description: 'Mode eksekusi (full / auto / investment / intraday / news_only / bpjs_eod)'
         required: false
         default: 'full'
 
 env:
-  MIN_SIGNAL_SCORE: '80'
+  MIN_SIGNAL_SCORE: '70'
   MIN_OB_SCORE: '60'
   OB_API_URL: ${{ secrets.OB_API_URL }}
   OB_COOKIE: ${{ secrets.OB_COOKIE }}
-
 jobs:
   run-engine:
     runs-on: ubuntu-latest
