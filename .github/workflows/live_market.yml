@@ -1,67 +1,40 @@
 name: CypherFlow — STAR GROUP | Live IDX Market & Chart Updater
 
-
-
 on:
-
-workflow_dispatch:
-
-schedule:
-
-# Sesi 1 (09:00, 10:00, 11:00 WIB -> 02:00, 03:00, 04:00 UTC)
-
-# Sesi 2 (13:30, 14:30, 15:30 WIB -> 06:30, 07:30, 08:30 UTC)
-
-cron: "50 1 * * 1-5"
-cron: "35 2 * * 1-5"
-cron: "20 3 * * 1-5"
-cron: "20 6 * * 1-5"
-cron: "5 7 * * 1-5"
-cron: "50 7 * * 1-5"
-
+  workflow_dispatch:
+  schedule:
+    # Sesi 1 (09:00, 10:00, 11:00 WIB -> 02:00, 03:00, 04:00 UTC)
+    # Sesi 2 (13:30, 14:30, 15:30 WIB -> 06:30, 07:30, 08:30 UTC)
+    - cron: "50 1 * * 1-5"
+    - cron: "35 2 * * 1-5"
+    - cron: "20 3 * * 1-5"
+    - cron: "20 6 * * 1-5"
+    - cron: "5 7 * * 1-5"
+    - cron: "50 7 * * 1-5"
 
 concurrency:
-
-group: cypherflow-live-market-loop
-
-cancel-in-progress: false
-
-
+  group: cypherflow-live-market-loop
+  cancel-in-progress: false
 
 jobs:
+  live-loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
 
-live-loop:
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-runs-on: ubuntu-latest
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
-timeout-minutes: 55
+      - name: Install Dependencies
+        run: pip install requests firebase-admin
 
-steps:
-
-name: Checkout Repository
-uses: actions/checkout@v4
-
-
-
-name: Setup Python 3.11
-uses: actions/setup-python@v5
-
-with:
-
-python-version: "3.11"
-
-
-
-name: Install Dependencies
-run: pip install requests firebase-admin
-
-
-
-name: Run 20s Live IDX Price & Chart Loop
-env:
-
-FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
-
-FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-
-run: python live_market_loop.py
+      - name: Run 20s Live IDX Price & Chart Loop
+        env:
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: python live_market_loop.py
