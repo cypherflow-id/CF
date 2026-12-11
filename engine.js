@@ -6,6 +6,8 @@
   const FIREBASE_LEGACY_SECRET = (process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_AUTH || "").trim();
   const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
   const CUSTOM_GEMINI_MODEL = (process.env.GEMINI_MODEL || "").trim();
+  const OB_API_URL = (process.env.OB_API_URL || "").trim();
+  const OB_COOKIE = (process.env.OB_COOKIE || "").trim();
   const MIN_HIGH_SCORE = Math.max(65, Math.min(95, Number(process.env.MIN_SIGNAL_SCORE || 70)));
 
   const BROWSER_HEADERS = {
@@ -299,8 +301,183 @@
     const isWeekday = p.dayOfWeek >= 1 && p.dayOfWeek <= 5;
     if (!isWeekday) return false;
     const totalMinutes = p.hour * 60 + p.minute;
-    // Jendela aktif cron_bpjs_morning_ob.py (08:53 - 09:02 WIB) agar tidak terjadi race condition
     return totalMinutes >= (8 * 60 + 53) && totalMinutes <= (9 * 60 + 2);
+  }
+
+  // =========================================================================
+  // STOCKBIT ORDERBOOK & TRADE BOOK FETCHER (TOTAL HAKA VS TOTAL HAKI)
+    // =========================================================================
+  // STOCKBIT ORDERBOOK & TRADE BOOK FETCHER (TOTAL HAKA VS TOTAL HAKI)
+  // =========================================================================
+  let obAuthErrorLogged = false;
+
+  function buildStockbitObUrl(rawTemplate, ticker) {
+    const tk = encodeURIComponent(String(ticker || "").toUpperCase());
+    let url = String(rawTemplate || "").trim();
+    if (!url) return "";
+
+    if (/\{ticker\}|\$\{ticker\}|:ticker|\{symbol\}|\$\{symbol\}|:symbol/i.test(url)) {
+      return url.replace(/\{ticker\}|\$\{ticker\}|:ticker|\{symbol\}|\$\{symbol\}|:symbol/gi, tk);
+    }
+
+    try {
+      const u = new URL(url);
+      if (u.searchParams.has("symbol")) {
+        u.searchParams.set("symbol", tk);
+        return u.toString();
+      }
+      if (u.searchParams.has("ticker")) {
+        u.searchParams.set("ticker", tk);
+        return u.toString();
+      }
+      if (/\/[A-Z]{4}\/?$/.test(u.pathname)) {
+        u.pathname = u.pathname.replace(/\/[A-Z]{4}\/?$/, `/${tk}`);
+        return u.toString();
+      }
+      u.pathname = u.pathname.replace(/\/+$/, "") + `/${tk}`;
+      return u.toString();
+    } catch (_) {
+      return url.replace(/\/+$/, "") + `/${tk}`;
+    }
+  }
+
+  function extractNumericByKeys(obj, keys, depth = 0) {
+    if (!obj || typeof obj !== "object" || depth > 4) return 0;
+    for (const k of keys) {
+      if (obj[k] !== undefined && obj[k] !== null && !isNaN(Number(obj[k]))) {
+        const val = Number(obj[k]);
+        if (val > 0) return val;
+      }
+    }
+    for (const val of Object.values(obj)) {
+      if (val && typeof val === "object" && !Array.isArray(val)) {
+        const found = extractNumericByKeys(val, keys, depth + 1);
+        if (found > 0) return found;
+      }
+    }
+    return 0;
+  }
+
+  function sumOrderbookLevels(levels) {
+    if (!Array.isArray(levels)) return 0;
+    return levels.reduce((acc, row) => {
+      const vol = Number(row?.volume ?? row?.lot ?? row?.que ?? row?.total ?? 0);
+      return acc + (isNaN(vol) ? 0 : vol);
+    }, 0);
+  }
+
+  async function fetchStockbitOrderbookFlow(ticker, gapOk = true) {
+    if (!OB_API_URL || !OB_COOKIE) return null;
+    const targetUrl = buildStockbitObUrl(OB_API_URL, ticker);
+    if (!targetUrl) return null;
+
+    const isBearer = /^Bearer\s+/i.test(OB_COOKIE) || /^eyJ[A-Za-z0-9_-]+\./.test(OB_COOKIE);
+    const headers = {
+      "User-Agent": BROWSER_HEADERS["User-Agent"],
+      "Accept": "application/json, text/plain, */*",
+      "Accept-Language": "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7",
+      "Origin": "https://stockbit.com",
+      "Referer": "https://stockbit.com/",
+      ...(isBearer
+        ? { "Authorization": /^Bearer\s+/i.test(OB_COOKIE) ? OB_COOKIE : `Bearer ${OB_COOKIE}` }
+        : { "Cookie": OB_COOKIE })
+    };
+
+    try {
+      const resp = await fetchWithTimeout(targetUrl, { method: "GET", headers }, 9000);
+      if (resp.status === 401 || resp.status === 403) {
+        if (!obAuthErrorLogged) {
+          obAuthErrorLogged = true;
+          await logSystemError(
+            "WARNING",
+            "ORDERBOOK",
+            `OB_COOKIE Stockbit kedaluwarsa atau ditolak (HTTP ${resp.status})`,
+            "Perbarui secret OB_COOKIE di GitHub Settings > Secrets and variables > Actions."
+          );
+        }
+        return null;
+      }
+      if (!resp.ok) return null;
+
+      const json = await resp.json().catch(() => null);
+      const root = json?.data || json;
+      if (!root || typeof root !== "object") return null;
+
+      let hakaVol = extractNumericByKeys(root, [
+        "haka", "haka_vol", "haka_lot", "total_haka",
+        "total_buy", "buy_volume", "buy_lot", "buy_total"
+      ]);
+      let hakiVol = extractNumericByKeys(root, [
+        "haki", "haki_vol", "haki_lot", "total_haki",
+        "total_sell", "sell_volume", "sell_lot", "sell_total"
+      ]);
+
+      const bidTotal = extractNumericByKeys(root, ["total_bid", "bid_total", "bid_volume"]) || sumOrderbookLevels(root.bid || root.bids);
+      const offerTotal = extractNumericByKeys(root, ["total_offer", "offer_total", "ask_total", "offer_volume"]) || sumOrderbookLevels(root.offer || root.offers || root.ask);
+
+      const isPreOpen = isPreOpeningWindowWIB();
+      let modeOb = "HAKA_HAKI";
+
+      if (hakaVol + hakiVol <= 0 && bidTotal + offerTotal > 0) {
+        hakaVol = bidTotal;
+        hakiVol = offerTotal;
+        modeOb = "BID_OFFER";
+      }
+
+      const totalFlow = hakaVol + hakiVol;
+      if (totalFlow <= 0) return null;
+
+      const hakaPct = Math.round((hakaVol / totalFlow) * 100);
+      const hakiPct = 100 - hakaPct;
+
+      let dominan = "NETRAL";
+      let konfirmasi = "NETRAL";
+      let labelOb = `NETRAL • ${modeOb === "BID_OFFER" ? "BID" : "HAKA"} ${hakaPct}%`;
+
+      if (!gapOk) {
+        konfirmasi = "DITAHAN";
+        labelOb = `DITAHAN • GAP LEWATI AREA`;
+      } else if (isPreOpen) {
+        dominan = hakaPct >= 56 ? "HAKA" : (hakiPct >= 56 ? "HAKI" : "NETRAL");
+        konfirmasi = hakaPct >= 56 ? "PRE-OPEN" : "NETRAL";
+        labelOb = hakaPct >= 56
+          ? `PRE-OPEN • BID DOMINAN ${hakaPct}%`
+          : `PRE-OPEN • ANTIAN SEIMBANG (${hakaPct}%)`;
+      } else if (hakaPct >= 58) {
+        dominan = "HAKA";
+        konfirmasi = "TERKONFIRMASI";
+        labelOb = `TERKONFIRMASI • HAKA ${hakaPct}%`;
+      } else if (hakiPct >= 55) {
+        dominan = "HAKI";
+        konfirmasi = "DITAHAN";
+        labelOb = `DITAHAN • HAKI DOMINAN ${hakiPct}%`;
+      }
+
+      return {
+        ob_source: "stockbit",
+        ob_mode: modeOb,
+        ob_updated_wib: formatJamWIB(),
+        haka_vol: Math.round(hakaVol),
+        haki_vol: Math.round(hakiVol),
+        haka_pct: hakaPct,
+        haki_pct: hakiPct,
+        dominasi_top3: hakaPct,
+        ob_dominan: dominan,
+        ob_konfirmasi: konfirmasi,
+        ob_label: labelOb,
+        sumber_data: "stockbit",
+        detail_sumber: {
+          harga: "publik",
+          volume: "publik",
+          gap: "publik",
+          orderbook: "stockbit",
+          haka: "stockbit",
+          broksum: "est."
+        }
+      };
+    } catch (_) {
+      return null;
+    }
   }
 
   // Thumbnail fallback SVG bersih agar kartu berita selalu memiliki visual yang rapi
@@ -1209,14 +1386,20 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
           continue;
         }
 
+        const gapIsOk = draftSignal.status_gap !== "LEWATI GAP";
+        const obData = await fetchStockbitOrderbookFlow(cand.ticker, gapIsOk);
+
         readyMorningList.push({
           ...draftSignal,
           ...readiness,
+          ...(obData || {}),
           skor_broksum: readiness.score_sinyal,
-          sumber_data: "est.",
-          detail_sumber: { harga: "publik", volume: "publik", gap: "publik", orderbook: "est.", haka: "est.", broksum: "est." },
+          sumber_data: obData ? "stockbit" : "est.",
+          detail_sumber: obData
+            ? obData.detail_sumber
+            : { harga: "publik", volume: "publik", gap: "publik", orderbook: "est.", haka: "est.", broksum: "est." },
           fitur_tren: trendMap[cand.ticker] || null,
-          alasan: `[${preOpenMode ? "RADAR OB" : "READY"} • Score ${readiness.score_sinyal}/100] AD Line naik, MFI14 ${liveInfo.mfi} (>50), RVOL ${cand.lonjakan_volume}x, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (${liveInfo.atr_pct}%, RR ${plan.risk_reward_ratio}x).`
+          alasan: `[${obData ? obData.ob_label : (preOpenMode ? "RADAR OB" : "READY")} • Score ${readiness.score_sinyal}/100] AD Line naik, MFI14 ${liveInfo.mfi} (>50), RVOL ${cand.lonjakan_volume}x, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (${liveInfo.atr_pct}%, RR ${plan.risk_reward_ratio}x).`
         });
       }
 
@@ -1477,22 +1660,21 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
         fbGet("investment_signals", 10000).catch(() => null)
       ]);
 
-      let updatedCount = 0;
-      const skipBpjsDuringObWindow = isMorningObWatcherWindowWIB();
-      if (skipBpjsDuringObWindow) {
-        console.log("Window 08:53–09:02 WIB aktif (Morning OB Watcher): pembaruan bpjs_signals dilewati agar tidak menimpa hasil Order Book.");
-      }
+     let updatedCount = 0;
 
-      if (!skipBpjsDuringObWindow && bpjsObj && Array.isArray(bpjsObj.daftar_sinyal) && bpjsObj.daftar_sinyal.length > 0) {
-        const refreshedSignals = await mapWithConcurrency(bpjsObj.daftar_sinyal, 3, async (sig) => {
+      if (bpjsObj && Array.isArray(bpjsObj.daftar_sinyal) && bpjsObj.daftar_sinyal.length > 0) {
+        const refreshedSignals = await mapWithConcurrency(bpjsObj.daftar_sinyal, 2, async (sig) => {
           if (!sig || !sig.ticker) return sig;
           const refFallback = pickValidPrice(sig.harga_close, sig.close, sig.entry);
           const liveInfo = await fetchLiveStockData(sig.ticker, refFallback);
           const patch = evaluateGapAndLiveStatus(sig, liveInfo, "morning");
+          const gapIsOk = patch.status_gap !== "LEWATI GAP";
+          const obData = await fetchStockbitOrderbookFlow(sig.ticker, gapIsOk);
           const relatedNews = sig.berita_terkait || findRelatedNewsForTicker(sig.ticker, newsPool);
           const merged = {
             ...sig,
             ...patch,
+            ...(obData || {}),
             ...(relatedNews ? { berita_terkait: relatedNews, berita_gambar: relatedNews.gambar } : {})
           };
           const readiness = evaluateMorningReadinessAndScore(merged, relatedNews);
@@ -1580,6 +1762,7 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
     const wibHour = wibNow.hour;
     const isWeekday = hariIni >= 1 && hariIni <= 5;
     const isMarketHours = isWeekday && wibHour >= 9 && wibHour <= 16;
+    const isObActiveWindow = isWeekday && ((wibHour === 8 && wibNow.minute >= 35) || (wibHour >= 9 && wibHour <= 16));
     const inputMode = (process.env.INPUT_MODE || "auto").trim();
     const isManualRun = process.env.IS_MANUAL === "true";
 
@@ -2619,7 +2802,7 @@ Balas HANYA JSON murni:
       // Pastikan Morning Flow tetap terisi jika node bpjs_signals masih kosong
       await runMorningFlowScan(targetEod, macroResult, combinedNewsPool, false);
 
-      if (isMarketHours) {
+      if (isObActiveWindow) {
         await refreshIntradayLivePrices(isMarketHours, todayStr, combinedNewsPool);
       } else {
         await syncAndRotateScalpingSignals(false, todayStr, combinedNewsPool);
@@ -2643,7 +2826,7 @@ Balas HANYA JSON murni:
     await runInvestmentMultibaggerScan();
 
     // 3. Sinkronkan harga live Morning Flow & Intraday
-    if (isMarketHours) {
+    if (isObActiveWindow) {
       await refreshIntradayLivePrices(isMarketHours, todayStr, combinedNewsPool);
     } else {
       await syncAndRotateScalpingSignals(false, todayStr, combinedNewsPool);
