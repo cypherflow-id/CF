@@ -4,8 +4,8 @@ on:
   schedule:
     # Tahap 1: Warmup & cek koneksi Stockbit OB (08:40 WIB = 01:40 UTC, Senin - Jumat)
     - cron: '40 1 * * 1-5'
-    # Tahap 2: Watcher IEP & 90 Detik Opening HAKA/HAKI (08:54 WIB = 01:54 UTC, Senin - Jumat)
-    - cron: '54 1 * * 1-5'
+    # Tahap 2: Watcher IEP & 90 Detik Opening HAKA/HAKI (08:45 WIB = 01:45 UTC, Senin - Jumat)
+    - cron: '45 1 * * 1-5'
 
   workflow_dispatch:
     inputs:
@@ -17,7 +17,7 @@ on:
 jobs:
   bpjs-morning-ob:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
     concurrency:
       group: cypherflow-bpjs-morning-ob
       cancel-in-progress: false
