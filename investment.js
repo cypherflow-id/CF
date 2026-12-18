@@ -8,8 +8,8 @@
    ============================================================================ */
 
 (function () {
-  const INV_VAULT_STORAGE_KEY = "cypherflow_locked_investment_v1";
-  const INV_MIN_SCORE = 80;
+  const INV_VAULT_STORAGE_KEY = "cypherflow_locked_investment_v2";
+  const INV_MIN_SCORE = 70;
   let currentInvFilter = "ALL";
   const expandedInvTickers = new Set();
 
