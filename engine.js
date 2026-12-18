@@ -2646,12 +2646,29 @@ Balas HANYA JSON murni:
     }
   ]
 }`,
-          {
+         {
             tanggal_bursa: targetEod,
             macro_regime: macroResult.regime || "NORMAL",
             macro_risk_score: macroResult.risk_score || 3,
-            corporate_news: corpNewsForAI,
-            candidates: enrichedCandidates
+            corporate_news: corpNewsForAI.map(({ judul, sumber, waktu, desc }) => ({
+              judul,
+              sumber,
+              waktu,
+              desc: String(desc || "").slice(0, 140)
+            })),
+            candidates: enrichedCandidates.map(({ insider_terdeteksi, ...rest }) => ({
+              ...rest,
+              ...(insider_terdeteksi ? {
+                insider_terdeteksi: {
+                  nama: insider_terdeteksi.nama,
+                  kategori: insider_terdeteksi.kategori,
+                  role: insider_terdeteksi.role,
+                  terkonfirmasi_berita: insider_terdeteksi.terkonfirmasi_berita,
+                  keterbukaan_resmi: insider_terdeteksi.keterbukaan_resmi,
+                  bukti_berita: String(insider_terdeteksi.bukti_berita || "").slice(0, 140)
+                }
+              } : {})
+            }))
           },
           0.2
         );
