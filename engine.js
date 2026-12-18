@@ -2204,7 +2204,7 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
 
     async function callGroqJSON(modelList, systemPrompt, userPayload, temperature = 0.15) {
       if (!GROQ_API_KEY || !Array.isArray(modelList) || modelList.length === 0) return null;
-      let lastErrMsg = "no response";
+      const errLogs = [];
       const maxAttempts = Math.min(3, Math.max(1, modelList.length));
 
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -2220,7 +2220,6 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
             body: JSON.stringify({
               model,
               temperature,
-              response_format: { type: "json_object" },
               messages: [
                 { role: "system", content: systemPrompt },
                 { role: "user", content: typeof userPayload === "string" ? userPayload : JSON.stringify(userPayload) }
@@ -2230,38 +2229,50 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
 
           const res = await resp.json().catch(() => null);
           if (!resp.ok) {
-            const errMsg = res?.error?.message || `HTTP ${resp.status}`;
-            lastErrMsg = `[${model} HTTP ${resp.status}] ${errMsg}`;
+            const errMsg = String(res?.error?.message || `HTTP ${resp.status}`).slice(0, 90);
+            const fg = res?.error?.failed_generation
+              ? ` | fg:${String(res.error.failed_generation).replace(/\s+/g, " ").slice(0, 60)}`
+              : "";
+            errLogs.push(`[${model} ${resp.status}] ${errMsg}${fg}`);
             if (resp.status === 401 || resp.status === 403) break;
             await sleep(1200);
             continue;
           }
 
-          const content = String(res?.choices?.[0]?.message?.content || "")
+          const choice = res?.choices?.[0];
+          const finishReason = choice?.finish_reason || "-";
+          const content = String(choice?.message?.content || "")
+            .replace(/<think>[\s\S]*?<\/think>/gi, "")
             .replace(/```json|```/gi, "")
             .trim();
           if (!content) {
-            lastErrMsg = `[${model}] empty response content`;
+            errLogs.push(`[${model}] empty (finish=${finishReason})`);
             await sleep(1200);
             continue;
           }
 
           const start = content.indexOf("{");
           const end = content.lastIndexOf("}");
-          if (start !== -1 && end !== -1) {
-            return JSON.parse(content.slice(start, end + 1));
+          if (start !== -1 && end > start) {
+            try {
+              return JSON.parse(content.slice(start, end + 1));
+            } catch (parseErr) {
+              const tail = content.slice(-60).replace(/\s+/g, " ");
+              errLogs.push(`[${model}] parseErr (finish=${finishReason}): ${String(parseErr?.message || parseErr).slice(0, 50)} | tail=${tail}`);
+              await sleep(1200);
+              continue;
+            }
           }
-          lastErrMsg = `[${model}] invalid JSON format from Groq`;
+          errLogs.push(`[${model}] no JSON (finish=${finishReason}): ${content.slice(0, 80).replace(/\s+/g, " ")}`);
         } catch (e) {
-          lastErrMsg = `[${model}] ${e.message}`;
+          errLogs.push(`[${model}] ${String(e.message || e).slice(0, 90)}`);
         }
         await sleep(1200);
       }
 
-      await logSystemError("WARNING", "API", "Groq AI gagal merespons (menggunakan fallback otomatis)", lastErrMsg);
+      await logSystemError("WARNING", "API", "Groq AI gagal merespons (menggunakan fallback otomatis)", errLogs.join(" || ") || "no response");
       return null;
     }
-
     const modelList = getGroqModels();
     let macroResult = newsOld;
     let newsAiMode = "RSS Auto Fallback";
