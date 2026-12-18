@@ -4,8 +4,8 @@
   const DB = (process.env.FIREBASE_DB_URL || "https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app").replace(/\/+$/, "");
   const FIREBASE_SERVICE_ACCOUNT = (process.env.FIREBASE_SERVICE_ACCOUNT || "").trim();
   const FIREBASE_LEGACY_SECRET = (process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_AUTH || "").trim();
-  const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
-  const CUSTOM_GEMINI_MODEL = (process.env.GEMINI_MODEL || "").trim();
+  const GROQ_API_KEY = (process.env.GROQ_API_KEY || "").trim();
+  const CUSTOM_GROQ_MODEL = (process.env.GROQ_MODEL || "").trim();
   const OB_API_URL = (process.env.OB_API_URL || "").trim();
   const OB_COOKIE = (process.env.OB_COOKIE || "").trim();
   const MIN_HIGH_SCORE = Math.max(65, Math.min(95, Number(process.env.MIN_SIGNAL_SCORE || 70)));
@@ -1797,18 +1797,25 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
       ? "Service Account OAuth2"
       : (FIREBASE_LEGACY_SECRET ? "Legacy Auth Secret" : "Unauthenticated");
 
-    console.log(`Start Engine (CypherFlow BEI + Gemini) | WIB: ${formatWaktuLogWIB()} | Auth: ${authModeLabel} | Mode: ${inputMode} | MinScore: ${MIN_HIGH_SCORE} | Manual: ${isManualRun}`);
+    console.log(`Start Engine (CypherFlow BEI + Groq) | WIB: ${formatWaktuLogWIB()} | Auth: ${authModeLabel} | Mode: ${inputMode} | MinScore: ${MIN_HIGH_SCORE} | Manual: ${isManualRun}`);
 
     if (!FIREBASE_SERVICE_ACCOUNT) {
       console.warn("Peringatan: FIREBASE_SERVICE_ACCOUNT belum diatur di environment. Gunakan FIREBASE_SERVICE_ACCOUNT untuk akses database terproteksi.");
     }
 
-    if (!GEMINI_API_KEY) {
+    if (!GROQ_API_KEY) {
       await logSystemError(
         "WARNING",
         "CONFIG",
-        "GEMINI_API_KEY belum diatur di GitHub Secrets",
-        "Tambahkan secret GEMINI_API_KEY pada Settings > Secrets and variables > Actions."
+        "GROQ_API_KEY belum diatur di GitHub Secrets",
+        "Tambahkan secret GROQ_API_KEY pada Settings > Secrets and variables > Actions."
+      );
+    } else if (!CUSTOM_GROQ_MODEL) {
+      await logSystemError(
+        "WARNING",
+        "CONFIG",
+        "GROQ_MODEL belum diatur di GitHub Secrets",
+        "Tambahkan secret GROQ_MODEL (nama model aktif dari console.groq.com/docs/models) pada Settings > Secrets and variables > Actions."
       );
     }
 
@@ -2186,18 +2193,17 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
     console.log(`Total berita RSS terkumpul: ${finalRawNews.length} artikel (100% bergambar) | Katalis korporasi & insider: ${corporateNewsPool.length}`);
 
     // =========================================================================
-    // GOOGLE GEMINI API CLIENT
+    // GROQ API CLIENT (OpenAI-Compatible Chat Completions)
     // =========================================================================
-    function getGeminiModels() {
-      const defaults = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
-      if (CUSTOM_GEMINI_MODEL) {
-        return [CUSTOM_GEMINI_MODEL, ...defaults.filter(m => m !== CUSTOM_GEMINI_MODEL)];
-      }
-      return defaults;
+    function getGroqModels() {
+      return CUSTOM_GROQ_MODEL
+        .split(",")
+        .map(m => m.trim())
+        .filter(Boolean);
     }
 
-    async function callGeminiJSON(modelList, systemPrompt, userPayload, temperature = 0.15) {
-      if (!GEMINI_API_KEY || !Array.isArray(modelList) || modelList.length === 0) return null;
+    async function callGroqJSON(modelList, systemPrompt, userPayload, temperature = 0.15) {
+      if (!GROQ_API_KEY || !Array.isArray(modelList) || modelList.length === 0) return null;
       let lastErrMsg = "no response";
       const maxAttempts = Math.min(3, Math.max(1, modelList.length));
 
@@ -2205,62 +2211,58 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
         const model = modelList[attempt % modelList.length];
         try {
           aiCallsToday++;
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-          const resp = await fetchWithTimeout(endpoint, {
+          const resp = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${GROQ_API_KEY}`
+            },
             body: JSON.stringify({
-              systemInstruction: {
-                parts: [{ text: systemPrompt }]
-              },
-              contents: [
-                {
-                  role: "user",
-                  parts: [{ text: typeof userPayload === "string" ? userPayload : JSON.stringify(userPayload) }]
-                }
-              ],
-              generationConfig: {
-                temperature,
-                responseMimeType: "application/json"
-              }
+              model,
+              temperature,
+              response_format: { type: "json_object" },
+              messages: [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: typeof userPayload === "string" ? userPayload : JSON.stringify(userPayload) }
+              ]
             })
           }, 45000);
 
           const res = await resp.json().catch(() => null);
           if (!resp.ok) {
-            lastErrMsg = res?.error?.message || `HTTP ${resp.status}`;
+            const errMsg = res?.error?.message || `HTTP ${resp.status}`;
+            lastErrMsg = `[${model} HTTP ${resp.status}] ${errMsg}`;
+            if (resp.status === 401 || resp.status === 403) break;
             await sleep(1200);
             continue;
           }
 
-          const parts = res?.candidates?.[0]?.content?.parts || [];
-          const content = parts.map(p => p.text || "").join("").trim();
-          if (!content) {
-            lastErrMsg = "empty candidate content";
-            await sleep(1200);
-            continue;
-          }
-
-          const cleaned = content
+          const content = String(res?.choices?.[0]?.message?.content || "")
             .replace(/```json|```/gi, "")
             .trim();
-          const start = cleaned.indexOf("{");
-          const end = cleaned.lastIndexOf("}");
-          if (start !== -1 && end !== -1) {
-            return JSON.parse(cleaned.slice(start, end + 1));
+          if (!content) {
+            lastErrMsg = `[${model}] empty response content`;
+            await sleep(1200);
+            continue;
           }
-          lastErrMsg = "invalid JSON format from Gemini";
+
+          const start = content.indexOf("{");
+          const end = content.lastIndexOf("}");
+          if (start !== -1 && end !== -1) {
+            return JSON.parse(content.slice(start, end + 1));
+          }
+          lastErrMsg = `[${model}] invalid JSON format from Groq`;
         } catch (e) {
-          lastErrMsg = e.message;
+          lastErrMsg = `[${model}] ${e.message}`;
         }
         await sleep(1200);
       }
 
-      await logSystemError("WARNING", "API", "Gemini AI gagal merespons (menggunakan fallback otomatis)", lastErrMsg);
+      await logSystemError("WARNING", "API", "Groq AI gagal merespons (menggunakan fallback otomatis)", lastErrMsg);
       return null;
     }
 
-    const modelList = getGeminiModels();
+    const modelList = getGroqModels();
     let macroResult = newsOld;
     let newsAiMode = "RSS Auto Fallback";
     const currentHash = finalRawNews.map(n => n.title.slice(0, 30)).join("|");
@@ -2268,7 +2270,7 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
     if (finalRawNews.length > 0) {
       const rawNewsForAI = finalRawNews.map(({ id, title, sumber, waktu, desc }) => ({ id, title, sumber, waktu, desc }));
 
-      const parsedM = await callGeminiJSON(
+      const parsedM = await callGroqJSON(
         modelList,
         `Kamu adalah Kepala Riset Makro & Manajemen Risiko STAR GROUP untuk bursa saham Indonesia (IHSG).
 Kurasi maksimal 6 berita paling valid & berdampak ke pasar dari rawNews. Sertakan "raw_id" sesuai "id" dari rawNews.
@@ -2294,7 +2296,7 @@ Balas HANYA JSON murni:
 
       let finalBerita = [];
       if (parsedM && Array.isArray(parsedM.berita_valid) && parsedM.berita_valid.length > 0) {
-        newsAiMode = "Gemini AI + RSS";
+        newsAiMode = "Groq AI + RSS";
         finalBerita = parsedM.berita_valid.slice(0, 6).map((item, i) => {
           const matched =
             (typeof item.raw_id === "number" ? finalRawNews.find(r => r.id === item.raw_id) : null) ||
@@ -2605,7 +2607,7 @@ Balas HANYA JSON murni:
         }));
 
         await sleep(800);
-        const aiInv = await callGeminiJSON(
+        const aiInv = await callGroqJSON(
           modelList,
           `Kamu adalah Kepala Analis Ekuitas & Special Situation / Catalyst STAR GROUP untuk saham BEI.
 Evaluasi kandidat emiten berdasarkan 4 PILAR UTAMA dengan prinsip HIGH PROBABILITY (Skor >= ${MIN_HIGH_SCORE}) & READY ZONE:
@@ -2902,7 +2904,7 @@ Balas HANYA JSON murni:
       last_inv_attempt_ts: Date.now(),
       news_telemetry: newsTelemetryPayload
     });
-    console.log("Full run selesai (Berita Gemini AI, Morning Flow, Catalyst, & Live Sync BEI).");
+    console.log("Full run selesai (Berita Groq AI, Morning Flow, Catalyst, & Live Sync BEI).");
   } catch (err) {
     console.error("Engine Error:", err);
     await logSystemError(
