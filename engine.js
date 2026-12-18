@@ -5,7 +5,7 @@
   const FIREBASE_SERVICE_ACCOUNT = (process.env.FIREBASE_SERVICE_ACCOUNT || "").trim();
   const FIREBASE_LEGACY_SECRET = (process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_AUTH || "").trim();
   const GROQ_API_KEY = (process.env.GROQ_API_KEY || "").trim();
-  const CUSTOM_GROQ_MODEL = (process.env.GROQ_MODEL || "").trim();
+  const CUSTOM_GROQ_MODEL = (process.env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b").trim();
   const OB_API_URL = (process.env.OB_API_URL || "").trim();
   const OB_COOKIE = (process.env.OB_COOKIE || "").trim();
   const MIN_HIGH_SCORE = Math.max(65, Math.min(95, Number(process.env.MIN_SIGNAL_SCORE || 70)));
