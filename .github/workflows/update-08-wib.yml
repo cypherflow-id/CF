@@ -90,8 +90,8 @@ jobs:
           OB_COOKIE: ${{ secrets.OB_COOKIE }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: ${{ secrets.GROQ_MODEL }}
         run: |
           ENGINE_PATH=$(find . -maxdepth 3 -name "engine.js" | head -n 1)
           if [ -z "$ENGINE_PATH" ]; then
