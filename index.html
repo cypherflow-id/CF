@@ -1047,6 +1047,7 @@
         }
 
         // 3. Catalyst & Accum (/investment_signals)
+       // 3. Catalyst & Accum (/investment_signals) — biarkan investment.js kelola gate sinyal baru & TP/SL vault
         if (/\/investment_signals$/i.test(cleanPath)) {
           var copyInv = Object.assign({}, val);
           if (Array.isArray(copyInv.katalis_berita_terdeteksi)) {
@@ -1062,22 +1063,14 @@
               .filter(Boolean)
               .map(function (rawInv) {
                 var inv = sanitizeSignalPrices(rawInv);
-                var sc = Math.min(99, Math.round(Number(inv.skor_multibagger || inv.score_sinyal || 80)));
-                var accMax = pickValidClientPrice(inv.area_akumulasi_max, inv.harga_close, inv.harga_live);
-                var livePx = pickValidClientPrice(inv.harga_live, inv.harga_close);
-                var inZone = accMax > 0 ? livePx <= accMax : true;
-                var readyFlag = inv.status_ready ? inv.status_ready === 'READY' : (!inv.warning_pucuk && inZone);
+                var sc = Math.min(99, Math.round(Number(inv.skor_multibagger || inv.score_sinyal || 0)));
                 var out = Object.assign({}, inv, {
                   score_sinyal: sc,
                   skor_multibagger: sc,
-                  status_ready: livePx > 1 && readyFlag && sc >= MIN_SCORE ? 'READY' : 'WAIT',
-                  probabilitas_label: 'READY • CONFIDENCE ' + sc + '/100'
+                  probabilitas_label: inv.probabilitas_label || ('CONFIDENCE ' + sc + '/100')
                 });
                 if (out.ticker) window.__cfSignalMetaByTicker[String(out.ticker).toUpperCase()] = out;
                 return out;
-              })
-              .filter(function (inv) {
-                return inv.harga_live > 1 && inv.status_ready === 'READY' && inv.skor_multibagger >= MIN_SCORE;
               })
               .sort(function (a, b) { return (b.skor_multibagger || 0) - (a.skor_multibagger || 0); });
           }
@@ -2095,10 +2088,10 @@
               <h2 class="text-base sm:text-lg font-extrabold text-white mt-1.5">Catalyst & Accum — Deteksi Akumulasi Institusi & Aksi Korporasi</h2>
               <p class="text-xs text-slate-400 mt-0.5">Hanya menampilkan emiten dengan katalis berita/korporasi valid yang berstatus READY (harga di dalam zona akumulasi, belum pucuk) & skor ≥ 80/100.</p>
             </div>
-            <span id="inv-regime-badge" class="self-start sm:self-center px-3 py-1 rounded-xl text-[10px] font-mono font-bold bg-[#D4AF6A]/15 text-[#D4AF6A] border border-[#D4AF6A]/35 shrink-0">NORMAL</span>
+            <span id="inv-macro-regime" class="self-start sm:self-center px-3 py-1 rounded-xl text-[10px] font-mono font-bold bg-[#D4AF6A]/15 text-[#D4AF6A] border border-[#D4AF6A]/35 shrink-0">NORMAL</span>
           </div>
 
-          <p id="inv-ringkasan-strategi" class="text-xs text-slate-300 leading-relaxed bg-[#12151A] p-3.5 rounded-xl border border-[#2A303C]">
+          <p id="inv-ringkasan" class="text-xs text-slate-300 leading-relaxed bg-[#12151A] p-3.5 rounded-xl border border-[#2A303C]">
             Memuat ringkasan penyaringan katalis korporasi & akumulasi smart money...
           </p>
 
@@ -2141,7 +2134,7 @@
               <h3 class="text-base sm:text-lg font-extrabold text-white">Daftar Emiten Catalyst READY (Confidence ≥ 80)</h3>
               <p class="text-xs text-slate-400">Ketuk baris emiten untuk melihat katalis korporasi bergambar, zona akumulasi, & batas risiko ATR</p>
             </div>
-            <span id="count-investment-list" class="px-3 py-1 rounded-full bg-[#1A1E26] border border-[#2A303C] text-xs font-mono font-bold text-slate-200">0 emiten</span>
+            <span id="count-reguler-inv" class="px-3 py-1 rounded-full bg-[#1A1E26] border border-[#2A303C] text-xs font-mono font-bold text-slate-200">0 emiten</span>
           </div>
           <div id="container-investment" class="space-y-3"></div>
         </div>
@@ -2652,12 +2645,11 @@
       if (m) m.classList.add('hidden');
     };
   </script>
-  <!-- Application Scripts -->
  <!-- Application Scripts -->
-<script src="./app.js?v=20261211_v22" onerror="window.__scriptLoadErrors.push('app.js')"></script>
-<script src="./bpjs.js?v=20261211_v22" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
-<script src="./scalping.js?v=20261211_v22" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
-<script src="./investment.js?v=20261211_v22" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
+<script src="./app.js?v=20261218_v23" onerror="window.__scriptLoadErrors.push('app.js')"></script>
+<script src="./bpjs.js?v=20261218_v23" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
+<script src="./scalping.js?v=20261218_v23" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
+<script src="./investment.js?v=20261218_v23" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
 
   <!-- Post-Module Market Shock Guard Enforcer (Guarantees Morning & Intraday Cards Obey Firebase Block Status) -->
   <script>
@@ -2746,7 +2738,7 @@
       }
 
       function enhanceSignalCards() {
-        var containers = ['container-sinyal', 'box-rekomendasi-bpjs', 'container-scalping', 'box-rekomendasi-scalp', 'container-investment'];
+        var containers = ['container-sinyal', 'box-rekomendasi-bpjs', 'container-scalping', 'box-rekomendasi-scalp'];
         containers.forEach(function (cid) {
           var root = document.getElementById(cid);
           if (!root) return;
@@ -2799,11 +2791,16 @@
                 newsLink.target = '_blank';
                 newsLink.rel = 'noopener';
               }
+              var escAttr = function (s) {
+                return String(s == null ? '' : s)
+                  .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                  .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+              };
               newsLink.innerHTML =
-                '<img src="' + imgUrl + '" alt="' + ticker + '" onerror="this.onerror=null;this.src=window.buildCfNewsFallbackImg(\'' + ticker + '\',\'CATALYST\')" />' +
+                '<img src="' + escAttr(imgUrl) + '" alt="' + escAttr(ticker) + '" onerror="this.onerror=null;this.src=window.buildCfNewsFallbackImg(\'' + escAttr(ticker) + '\',\'CATALYST\')" />' +
                 '<div class="min-w-0 flex-1">' +
-                  '<span class="text-[9px] font-mono font-bold text-[#D4AF6A] uppercase block">' + (relNews.sumber || 'BERITA TERKAIT') + '</span>' +
-                  '<span class="text-[11px] font-semibold text-slate-200 line-clamp-1 block">' + relNews.judul + '</span>' +
+                  '<span class="text-[9px] font-mono font-bold text-[#D4AF6A] uppercase block">' + escAttr(relNews.sumber || 'BERITA TERKAIT') + '</span>' +
+                  '<span class="text-[11px] font-semibold text-slate-200 line-clamp-1 block">' + escAttr(relNews.judul) + '</span>' +
                 '</div>';
               bar.appendChild(newsLink);
             }
