@@ -5,8 +5,8 @@
  * ============================================================================
  */
 
-const SCALP_VAULT_STORAGE_KEY = "cypherflow_locked_intraday_v1";
-const SCALP_MIN_SCORE = 80;
+const SCALP_VAULT_STORAGE_KEY = "cypherflow_locked_intraday_v2";
+const SCALP_MIN_SCORE = 70;
 let currentScalpFilter = "ALL";
 let expandedScalpTickers = new Set();
 
@@ -210,6 +210,7 @@ function hitungWinrateScalpEstimasi(s) {
   if (skor >= 90) score += 14;
   else if (skor >= 85) score += 10;
   else if (skor >= 80) score += 6;
+  else if (skor >= 70) score += 3;
 
   if (changePct >= 2.0 && changePct <= 12.0) score += 5;
   if (volSpike >= 1.5) score += 4;
@@ -268,25 +269,45 @@ function registerScalpMeta(item) {
   });
 }
 
+function getBlockedCrossTabTickers() {
+  const blocked = new Set();
+  const addFromObj = (obj, keys) => {
+    if (!obj || typeof obj !== "object") return;
+    keys.forEach((k) => {
+      toArrayScalpSafe(obj[k]).forEach((item) => {
+        const raw = typeof item === "string" ? item : (item && (item.ticker || item.kode || item.symbol));
+        const t = String(raw || "").toUpperCase().trim();
+        if (t) blocked.add(t);
+      });
+    });
+  };
+
+  const mState =
+    (typeof window !== "undefined" && window.appState) ||
+    (typeof appState !== "undefined" ? appState : null);
+  const nState =
+    (typeof window !== "undefined" && window.newsState) ||
+    (typeof newsState !== "undefined" ? newsState : null);
+  const iState =
+    (typeof window !== "undefined" && (window.investmentState || window.investState)) || null;
+
+  addFromObj(mState, ["daftar_sinyal", "daftar_bpjs", "daftar_morning", "sinyal", "signals", "items"]);
+  addFromObj(nState, ["daftar_investment", "daftar_katalis", "signals", "items"]);
+  addFromObj(iState, ["daftar_investment", "daftar_katalis", "signals", "items"]);
+  return blocked;
+}
+
 function sinkronisasiSinyalScalpingTerkunci(incomingList) {
   if (isIntradayShockBlocked()) {
-    clearScalpVault();
     return [];
   }
 
-  const wib = getWibCalendarInfo();
   let vault = loadScalpVault();
-
-  if (vault.dateKey !== wib.dateKey) {
-    vault = { dateKey: wib.dateKey, items: {} };
+  if (!vault || !vault.items) {
+    vault = { dateKey: getWibCalendarInfo().dateKey, items: {} };
   }
 
-  // Purge any legacy cached items that do not meet READY + Confidence >= 80
-  Object.keys(vault.items).forEach((t) => {
-    if (!evaluasiKelayakanScalp(vault.items[t])) {
-      delete vault.items[t];
-    }
-  });
+  const blocked = getBlockedCrossTabTickers();
 
   const liveMap = {};
   (incomingList || []).forEach((item) => {
@@ -297,13 +318,16 @@ function sinkronisasiSinyalScalpingTerkunci(incomingList) {
 
   Object.keys(liveMap).forEach((ticker) => {
     const incoming = liveMap[ticker];
-    if (!evaluasiKelayakanScalp(incoming)) return;
-
-    const calibrated = kalibrasiLevelScalpTpsl(incoming);
-    if (calibrated.live <= 1) return;
-
     const existing = vault.items[ticker];
+
     if (!existing) {
+      // Sinyal BARU: wajib lolos skor >= 70 & tidak ada di Morning / Catalyst
+      if (blocked.has(ticker)) return;
+      if (!evaluasiKelayakanScalp(incoming)) return;
+
+      const calibrated = kalibrasiLevelScalpTpsl(incoming);
+      if (calibrated.live <= 1) return;
+
       vault.items[ticker] = {
         ...incoming,
         ticker,
@@ -321,16 +345,21 @@ function sinkronisasiSinyalScalpingTerkunci(incomingList) {
         is_cached_vault: false
       };
     } else {
-      const livePx = calibrated.live;
+      // Sinyal LAMA: tetap update harga live walau skor / change_pct turun, supaya TP/SL akurat
+      const rawLive = Number(incoming.harga_live || incoming.harga_sekarang || incoming.harga_close || 0);
+      const livePx = rawLive > 1 ? roundScalpToIdxTick(rawLive, "nearest") : Number(existing.harga_live || 0);
+
       let statusExec = existing.status_eksekusi || "ACTIVE";
-      if (livePx >= existing.target_tp) statusExec = "TP_HIT";
-      else if (livePx <= existing.cut_loss) statusExec = "SL_HIT";
+      if (statusExec === "ACTIVE" && rawLive > 1) {
+        if (existing.target_tp > 1 && livePx >= existing.target_tp) statusExec = "TP_HIT";
+        else if (existing.cut_loss > 1 && livePx <= existing.cut_loss) statusExec = "SL_HIT";
+      }
 
       vault.items[ticker] = {
         ...existing,
         ...incoming,
         ticker,
-        status_ready: "READY",
+        status_ready: existing.status_ready || "READY",
         score_sinyal: Math.max(
           Number(existing.score_sinyal || SCALP_MIN_SCORE),
           Number(incoming.score_sinyal || incoming.confidence || incoming.score || SCALP_MIN_SCORE)
@@ -339,9 +368,10 @@ function sinkronisasiSinyalScalpingTerkunci(incomingList) {
         entry: existing.entry,
         target_tp: existing.target_tp,
         cut_loss: existing.cut_loss,
-        tp_pct: existing.tp_pct || calibrated.tpPct,
-        sl_pct: existing.sl_pct || calibrated.slPct,
-        winrate_est: Math.max(existing.winrate_est || 75, hitungWinrateScalpEstimasi(incoming)),
+        tp_pct: existing.tp_pct,
+        sl_pct: existing.sl_pct,
+        winrate_est: Math.max(existing.winrate_est || 70, hitungWinrateScalpEstimasi(incoming)),
+        locked_at: existing.locked_at,
         status_eksekusi: statusExec,
         is_cached_vault: false
       };
@@ -350,19 +380,20 @@ function sinkronisasiSinyalScalpingTerkunci(incomingList) {
 
   Object.keys(vault.items).forEach((ticker) => {
     if (!liveMap[ticker]) {
-      vault.items[ticker].is_cached_vault = true;
+      if (vault.items[ticker].status_eksekusi !== "ACTIVE") {
+        delete vault.items[ticker];
+      } else {
+        vault.items[ticker].is_cached_vault = true;
+      }
     }
   });
 
   saveScalpVault(vault);
 
+  // Tampil HANYA yang masih ACTIVE (TP_HIT & SL_HIT langsung hilang) dan tidak bentrok Morning/Catalyst
   const hasil = Object.values(vault.items)
-    .filter((item) => item && item.harga_live > 1 && item.status_eksekusi !== "SL_HIT" && evaluasiKelayakanScalp(item))
-    .sort((a, b) => {
-      if (a.status_eksekusi === "TP_HIT" && b.status_eksekusi !== "TP_HIT") return 1;
-      if (a.status_eksekusi !== "TP_HIT" && b.status_eksekusi === "TP_HIT") return -1;
-      return (b.winrate_est || 0) - (a.winrate_est || 0) || (b.score_sinyal || 0) - (a.score_sinyal || 0);
-    });
+    .filter((item) => item && item.harga_live > 1 && item.status_eksekusi === "ACTIVE" && !blocked.has(item.ticker))
+    .sort((a, b) => (b.winrate_est || 0) - (a.winrate_est || 0) || (b.score_sinyal || 0) - (a.score_sinyal || 0));
 
   hasil.forEach(registerScalpMeta);
   return hasil;
