@@ -2664,7 +2664,7 @@ Balas HANYA JSON murni:
               ticker: c.ticker,
               pilar_utama: c.insider_terdeteksi ? "INSIDER_SMART_MONEY" : "EPS_GROWTH_CATALYST",
               label_pilar: c.insider_terdeteksi ? `Insider & Smart Money (${c.insider_terdeteksi.nama})` : "Pertumbuhan EPS & Likuiditas (Auto)",
-              skor_multibagger: c.insider_terdeteksi ? 76 : 72,
+              skor_multibagger: c.insider_terdeteksi ? 82 : 80,
               insider_tokoh: c.insider_terdeteksi?.nama || "",
               insider_kategori: c.insider_terdeteksi?.kategori || "NONE",
               insider_catatan: c.insider_terdeteksi ? `${c.insider_terdeteksi.nama} (${c.insider_terdeteksi.role}).` : "",
