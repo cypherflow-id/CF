@@ -854,7 +854,7 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
     const aboveVwap = vwap > 0 ? px >= vwap : true;
     const distFromVwapPct = vwap > 0 ? ((px - vwap) / vwap) * 100 : 0;
     const bopVal = Number(cand.bop ?? 0.15);
-    const bopOk = bopVal > 0;
+    const bopOk = bopVal >= 0;
     const rvolOk = rvol > 1.0;
 
     // 1. Relative Volume Intraday > 1.0 (Maks 35 poin)
@@ -1047,8 +1047,16 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
       hargaLive
     );
 
-    const persenLive = basePrev >= 50 && hargaLive >= 50
-      ? Number((((hargaLive - basePrev) / basePrev) * 100).toFixed(2))
+    const prevCloseForPct = pickValidPrice(
+      iMeta.chartPreviousClose,
+      iMeta.previousClose,
+      hasTodaySession && dailyCloses.length >= 2 ? dailyCloses[dailyCloses.length - 2] : 0,
+      fallbackClose,
+      hargaLive
+    );
+
+    const persenLive = prevCloseForPct >= 50 && hargaLive >= 50
+      ? Number((((hargaLive - prevCloseForPct) / prevCloseForPct) * 100).toFixed(2))
       : 0;
 
     // Hitung VWAP intraday & BOP sesi berjalan (fallback ke BOP harian saat bursa tutup)
@@ -1468,7 +1476,18 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
           sort: { sortBy: "relative_volume_10d_calc", sortOrder: "desc" },
           range: [0, 30]
         })
-      }, 12000).then(r => r.json()).catch(() => ({ data: [] }));
+      }, 12000)
+        .then(async r => {
+          if (!r.ok) {
+            await logSystemError("WARNING", "SCALPING", `TradingView scanner HTTP ${r.status}`, "Gagal mengambil kandidat scalping.");
+            return { data: [] };
+          }
+          return r.json();
+        })
+        .catch(async e => {
+          await logSystemError("WARNING", "SCALPING", "TradingView scanner gagal diakses", e?.message || String(e));
+          return { data: [] };
+        });
 
       const rawRows = (res.data || [])
         .map(r => {
@@ -1633,16 +1652,20 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
 
       finalScalpList.sort((a, b) => (b.score_sinyal || 0) - (a.score_sinyal || 0));
 
-      if (scalpKey === null && Array.isArray(scalpObj)) {
-        await fbWrite("scalping_signals", "PUT", finalScalpList);
+      if (finalScalpList.length > 0 || newlyHitItems.length > 0) {
+        if (scalpKey === null && Array.isArray(scalpObj)) {
+          await fbWrite("scalping_signals", "PUT", finalScalpList);
+        } else {
+          await fbWrite("scalping_signals", "PATCH", {
+            [scalpKey]: finalScalpList,
+            min_score_required: MIN_HIGH_SCORE,
+            filter_policy: `READY_AND_SCORE_${MIN_HIGH_SCORE}_PLUS`,
+            updated_at: new Date().toISOString(),
+            live_price_updated_at: new Date().toISOString()
+          });
+        }
       } else {
-        await fbWrite("scalping_signals", "PATCH", {
-          [scalpKey]: finalScalpList,
-          min_score_required: MIN_HIGH_SCORE,
-          filter_policy: `READY_AND_SCORE_${MIN_HIGH_SCORE}_PLUS`,
-          updated_at: new Date().toISOString(),
-          live_price_updated_at: new Date().toISOString()
-        });
+        console.warn("Scalping: hasil scan kosong, data lama dipertahankan agar tidak terhapus.");
       }
 
       return { activeCount: finalScalpList.length, movedToHistory: newlyHitItems.length };
@@ -1711,7 +1734,7 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
           const accMax = pickValidPrice(inv.area_akumulasi_max, safeLive);
           const slInv = Number(inv.batas_invalidasi_sl || 0);
           const skor = Number(inv.skor_multibagger || inv.score_sinyal || 80);
-          const inZone = accMax > 0 ? safeLive <= accMax : true;
+          const inZone = accMax > 0 ? safeLive <= bulatkanFraksiBEI(accMax * 1.05) : true;
           const aboveSl = slInv > 0 ? safeLive > slInv : true;
           const isReady = safeLive >= 50 && skor >= MIN_HIGH_SCORE && !inv.warning_pucuk && inZone && aboveSl;
 
@@ -1739,12 +1762,16 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
           .filter(x => x.status_ready === "READY" && Number(x.skor_multibagger || 0) >= MIN_HIGH_SCORE)
           .sort((a, b) => (b.skor_multibagger || 0) - (a.skor_multibagger || 0));
 
-        await fbWrite("investment_signals", "PATCH", {
-          daftar_investment: readyInv,
-          min_score_required: MIN_HIGH_SCORE,
-          filter_policy: `READY_AND_SCORE_${MIN_HIGH_SCORE}_PLUS`,
-          live_price_updated_at: new Date().toISOString()
-        });
+       if (readyInv.length > 0) {
+          await fbWrite("investment_signals", "PATCH", {
+            daftar_investment: readyInv,
+            min_score_required: MIN_HIGH_SCORE,
+            filter_policy: `READY_AND_SCORE_${MIN_HIGH_SCORE}_PLUS`,
+            live_price_updated_at: new Date().toISOString()
+          });
+        } else {
+          console.warn("Catalyst refresh: 0 emiten dalam zona, data lama dipertahankan.");
+        }
       }
 
       const scalpRes = await syncAndRotateScalpingSignals(isMarketHours, todayStr, newsPool);
@@ -1968,11 +1995,10 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
       Array.isArray(invOld.daftar_investment) &&
       invOld.daftar_investment.length > 0;
 
-    const isMorningWindow = isWeekday && wibHour >= 7 && wibHour <= 10;
-  const isFullRun =
-    (isManualRun && (inputMode === "full" || inputMode === "investment" || inputMode === "morning" || inputMode === "bpjs_eod" || inputMode === "auto")) ||
-    (!hasLockedInvForEod && (inputMode === "full" || inputMode === "investment" || inputMode === "morning" || inputMode === "auto"));
-
+    const invRetryAllowed = (Date.now() - Number(metaOld.last_inv_attempt_ts || 0)) > 60 * 60 * 1000;
+    const isFullRun =
+      (isManualRun && (inputMode === "full" || inputMode === "investment" || inputMode === "morning" || inputMode === "bpjs_eod" || inputMode === "auto")) ||
+      (!hasLockedInvForEod && invRetryAllowed && (inputMode === "full" || inputMode === "investment" || inputMode === "morning" || inputMode === "auto"));
     console.log(`Target EOD: ${targetEod} | LockedINV: ${hasLockedInvForEod} | isFullRun: ${isFullRun}`);
 
     // 1. TARIK DATA MAKRO GLOBAL & KURS
@@ -2198,7 +2224,7 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
                 responseMimeType: "application/json"
               }
             })
-          }, 22000);
+          }, 45000);
 
           const res = await resp.json().catch(() => null);
           if (!resp.ok) {
@@ -2527,7 +2553,13 @@ Balas HANYA JSON murni:
           };
         }
 
-        const enrichedCandidates = await mapWithConcurrency(tvCandidates.slice(0, 15), 4, async (cand) => {
+          const prioritizedTv = [...tvCandidates].sort((a, b) => {
+          const aHit = matchTrustedInsiderForTicker(a.ticker) ? 1 : 0;
+          const bHit = matchTrustedInsiderForTicker(b.ticker) ? 1 : 0;
+          if (bHit !== aHit) return bHit - aHit;
+          return (b.nilai_transaksi_miliar || 0) - (a.nilai_transaksi_miliar || 0);
+        });
+        const enrichedCandidates = await mapWithConcurrency(prioritizedTv.slice(0, 25), 4, async (cand) => {
           let ret1m = null;
           let ret3m = null;
           let low3m = null;
@@ -2623,11 +2655,29 @@ Balas HANYA JSON murni:
         );
 
         const candidateMap = new Map(enrichedCandidates.map(c => [c.ticker, c]));
-        const rawList = Array.isArray(aiInv?.daftar_investment) ? aiInv.daftar_investment : [];
+        let rawList = Array.isArray(aiInv?.daftar_investment) ? aiInv.daftar_investment : [];
+        if (rawList.length === 0) {
+          rawList = enrichedCandidates
+            .filter(c => !c.warning_pucuk && (c.insider_terdeteksi || (typeof c.eps_ttm === "number" && c.eps_ttm > 0)))
+            .slice(0, 4)
+            .map(c => ({
+              ticker: c.ticker,
+              pilar_utama: c.insider_terdeteksi ? "INSIDER_SMART_MONEY" : "EPS_GROWTH_CATALYST",
+              label_pilar: c.insider_terdeteksi ? `Insider & Smart Money (${c.insider_terdeteksi.nama})` : "Pertumbuhan EPS & Likuiditas (Auto)",
+              skor_multibagger: c.insider_terdeteksi ? 76 : 72,
+              insider_tokoh: c.insider_terdeteksi?.nama || "",
+              insider_kategori: c.insider_terdeteksi?.kategori || "NONE",
+              insider_catatan: c.insider_terdeteksi ? `${c.insider_terdeteksi.nama} (${c.insider_terdeteksi.role}).` : "",
+              katalis_korporasi: "Mode cadangan otomatis (tanpa AI): emiten likuid, harga belum pucuk, dengan dukungan EPS positif atau jejak insider/berita."
+            }));
+        }
 
         const daftarInvestment = [];
-        for (const x of rawList.filter(item => item && item.ticker && candidateMap.has(String(item.ticker).toUpperCase())).slice(0, 6)) {
-          const tk = String(x.ticker).toUpperCase();
+        for (const x of rawList
+          .map(item => ({ ...item, ticker: String(item?.ticker || "").toUpperCase().replace(/\.JK$/i, "").trim() }))
+          .filter(item => item.ticker && candidateMap.has(item.ticker))
+          .slice(0, 6)) {
+          const tk = x.ticker;
           const base = candidateMap.get(tk);
           const px = pickValidPrice(base.harga_close);
           if (px < 50) continue;
@@ -2637,7 +2687,9 @@ Balas HANYA JSON murni:
           const tp25 = Number(x.target_tp_25) > 50 ? bulatkanFraksiBEI(x.target_tp_25) : bulatkanFraksiBEI(px * 1.25);
           const tp50 = Number(x.target_tp_50) > 50 ? bulatkanFraksiBEI(x.target_tp_50) : bulatkanFraksiBEI(px * 1.50);
           const tpMulti = Number(x.target_multibagger) > 50 ? bulatkanFraksiBEI(x.target_multibagger) : bulatkanFraksiBEI(px * 2.00);
-          const slInv = Number(x.batas_invalidasi_sl) > 50 ? bulatkanFraksiBEI(x.batas_invalidasi_sl) : bulatkanFraksiBEI(px * 0.88);
+          const slInv = (Number(x.batas_invalidasi_sl) > 50 && Number(x.batas_invalidasi_sl) < px)
+            ? bulatkanFraksiBEI(x.batas_invalidasi_sl)
+            : bulatkanFraksiBEI(px * 0.88);
           const liveInfo = await fetchLiveStockData(tk, px);
           const safeLive = pickValidPrice(liveInfo.harga_live, px);
 
@@ -2840,6 +2892,7 @@ Balas HANYA JSON murni:
       groq_calls_today: aiCallsToday,
       last_news_sync: new Date().toISOString(),
       last_investment_sync: new Date().toISOString(),
+      last_inv_attempt_ts: Date.now(),
       news_telemetry: newsTelemetryPayload
     });
     console.log("Full run selesai (Berita Gemini AI, Morning Flow, Catalyst, & Live Sync BEI).");
