@@ -297,26 +297,26 @@
 
   function getInvNumericScore(item) {
     if (!item || typeof item !== "object") return 0;
-    const raw =
-      item.skor_multibagger !== undefined
-        ? item.skor_multibagger
-        : item.score_sinyal !== undefined
-        ? item.score_sinyal
-        : item.confidence !== undefined
-        ? item.confidence
-        : item.confidence_score !== undefined
-        ? item.confidence_score
-        : item.skor !== undefined
-        ? item.skor
-        : item.score !== undefined
-        ? item.score
-        : item.probabilitas !== undefined
-        ? item.probabilitas
-        : 0;
-    const num = Number(raw) || 0;
-    return num > 0 && num <= 1 ? Math.round(num * 100) : Math.round(num);
+    const candidates = [
+      item.skor_multibagger,
+      item.score_sinyal,
+      item.confidence,
+      item.confidence_score,
+      item.skor,
+      item.score,
+      item.probabilitas
+    ];
+    let raw = 0;
+    for (const c of candidates) {
+      const n = Number(c);
+      if (c != null && c !== "" && Number.isFinite(n) && n > 0) {
+        raw = n;
+        break;
+      }
+    }
+    return raw > 0 && raw <= 1 ? Math.round(raw * 100) : Math.round(raw);
   }
-
+   
   function evaluasiKelayakanInvestment(item) {
     if (!item || typeof item !== "object") return false;
     const cleanTk = String(item.ticker || item.kode || item.symbol || "")
@@ -327,19 +327,21 @@
 
     const cachedLive = getCachedLivePriceInv(cleanTk);
     const livePx = firstPositiveNumInv(cachedLive, item.harga_live, item.harga_close, item.harga);
-    if (livePx <= 1) return false;
+    if (livePx < 1) return false;
 
     const statusRaw = String(item.status_ready || item.status || "READY").toUpperCase();
-    const blockedStates = ["WAIT", "HOLD", "BLOCKED", "OVEREXTENDED", "SKIP", "AVOID", "BATAL", "REJECT", "REJECTED", "INVALID"];
+    const blockedStates = ["HOLD", "BLOCKED", "OVEREXTENDED", "SKIP", "AVOID", "BATAL", "REJECT", "REJECTED", "INVALID", "INVALIDATED"];
+    // Tambahkan kembali "WAIT" ke daftar di atas jika tidak mau saham berstatus WAIT ikut tampil
     if (blockedStates.includes(statusRaw)) {
       return false;
     }
     if (item.warning_pucuk === true || item.is_pucuk === true) return false;
 
+    const invObj = typeof investmentState !== "undefined" ? investmentState : window.investmentState;
+    const tolPct = Number(invObj && invObj.zona_toleransi_persen != null ? invObj.zona_toleransi_persen : 5);
     const maxAccum = firstPositiveNumInv(item.area_akumulasi_max, item.entry_max, item.entry, livePx);
-    const tickTol = maxAccum > 0 ? Math.max(maxAccum * 1.015, maxAccum + getIdxTickInv(maxAccum)) : 0;
+    const tickTol = maxAccum > 0 ? Math.max(maxAccum * (1 + tolPct / 100), maxAccum + getIdxTickInv(maxAccum)) : 0;
     if (maxAccum > 0 && livePx > tickTol) return false;
-
     const score = getInvNumericScore(item);
     return score >= INV_MIN_SCORE;
   }
@@ -410,7 +412,6 @@
   function sinkronisasiKandidatInvestmentTerkunci(incomingList, newsPool) {
     const vault = loadInvVault();
     const todayKey = getInvWibDateKey();
-    const blocked = getBlockedMorningTickersInv();
 
     const liveMap = {};
     (incomingList || []).forEach((item) => {
@@ -429,12 +430,22 @@
       const cal = kalibrasiLevelInvestment(incoming);
       const scoreVal = getInvNumericScore(incoming);
       const relNews = incoming.berita_terkait || findInvRelatedNews(ticker, incoming.katalis_korporasi, newsPool);
+      const incomingDate = String(incoming.tanggal_bursa || incoming.locked_date || todayKey);
+      const isReEntryAllowed = Boolean(
+        existing &&
+        existing.status_swing !== "ACCUMULATING" &&
+        evaluasiKelayakanInvestment(incoming) &&
+        (
+          incomingDate !== String(existing.locked_date || "") ||
+          Number(incoming.area_akumulasi_max || 0) !== Number(existing.area_akumulasi_max || 0) ||
+          Number(incoming.target_tp_50 || 0) !== Number(existing.target_tp_50 || 0)
+        )
+      );
 
-      if (!existing) {
-        // Sinyal BARU: wajib lolos skor >= 70, zona akumulasi, & tidak ada di Morning
-        if (blocked.has(ticker)) return;
+      if (!existing || isReEntryAllowed) {
+        // Sinyal BARU / Re-entry scan baru: wajib lolos skor >= INV_MIN_SCORE & zona akumulasi
         if (!evaluasiKelayakanInvestment(incoming)) return;
-        if (cal.live <= 1) return;
+        if (cal.live < 1) return;
 
         const closePrev = firstPositiveNumInv(incoming.harga_close, incoming.close, incoming.prev_close, cal.live);
         const calcChangePct = closePrev > 0 && cal.live !== closePrev
@@ -544,7 +555,7 @@
 
     // Tampil HANYA yang masih ACCUMULATING (TP_HIT & INVALIDATED langsung hilang) dan tidak bentrok Morning
     const hasil = Object.values(vault.items)
-      .filter((item) => item && item.harga_live > 1 && item.status_swing === "ACCUMULATING" && !blocked.has(item.ticker))
+      .filter((item) => item && item.harga_live >= 1 && item.status_swing === "ACCUMULATING")
       .sort((a, b) => getInvNumericScore(b) - getInvNumericScore(a));
 
     window.__cfSignalMetaByTicker = window.__cfSignalMetaByTicker || {};
