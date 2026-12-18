@@ -5,7 +5,7 @@
   const FIREBASE_SERVICE_ACCOUNT = (process.env.FIREBASE_SERVICE_ACCOUNT || "").trim();
   const FIREBASE_LEGACY_SECRET = (process.env.FIREBASE_DB_SECRET || process.env.FIREBASE_AUTH || "").trim();
   const GROQ_API_KEY = (process.env.GROQ_API_KEY || "").trim();
-  const CUSTOM_GROQ_MODEL = (process.env.GROQ_MODEL || "openai/gpt-oss-120b,openai/gpt-oss-20b").trim();
+  const CUSTOM_GROQ_MODEL = (process.env.GROQ_MODEL || "qwen/qwen3.8-27b,openai/gpt-oss-20b,openai/gpt-oss-120b").trim();
   const OB_API_URL = (process.env.OB_API_URL || "").trim();
   const OB_COOKIE = (process.env.OB_COOKIE || "").trim();
   const MIN_HIGH_SCORE = Math.max(65, Math.min(95, Number(process.env.MIN_SIGNAL_SCORE || 70)));
@@ -2218,13 +2218,15 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
               "Authorization": `Bearer ${GROQ_API_KEY}`
             },
             body: JSON.stringify({
-              model,
-              temperature,
-              messages: [
-                { role: "system", content: systemPrompt },
-                { role: "user", content: typeof userPayload === "string" ? userPayload : JSON.stringify(userPayload) }
-              ]
-            })
+            model,
+            temperature,
+            max_completion_tokens: model.startsWith("qwen/") ? 2000 : 2500,
+            reasoning_effort: model.startsWith("qwen/") ? "none" : "low",
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: typeof userPayload === "string" ? userPayload : JSON.stringify(userPayload) }
+            ]
+          })
           }, 45000);
 
           const res = await resp.json().catch(() => null);
@@ -2618,8 +2620,8 @@ Balas HANYA JSON murni:
         }));
 
         await sleep(800);
-        const aiInv = await callGroqJSON(
-          modelList,
+      const aiInv = await callGroqJSON(
+        modelList.length > 1 ? [...modelList.slice(1), modelList[0]] : modelList,
           `Kamu adalah Kepala Analis Ekuitas & Special Situation / Catalyst STAR GROUP untuk saham BEI.
 Evaluasi kandidat emiten berdasarkan 4 PILAR UTAMA dengan prinsip HIGH PROBABILITY (Skor >= ${MIN_HIGH_SCORE}) & READY ZONE:
 1. AKUISISI_BACKDOOR: Akuisisi / Backdoor Listing / Pengendali Baru bereputasi & membawa added value.
