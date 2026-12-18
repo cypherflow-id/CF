@@ -2708,6 +2708,7 @@ Balas HANYA JSON murni:
           const isReady = safeLive >= 50 && calibratedScore >= MIN_HIGH_SCORE && !base.warning_pucuk && inAccumZone;
 
           if (!isReady) {
+            console.warn(`CATALYST DROP ${tk}: score=${calibratedScore} (min=${MIN_HIGH_SCORE}), pucuk=${base.warning_pucuk}, inZone=${inAccumZone}, live=${safeLive}, accMax=${accMax}, sl=${slInv}`);
             continue;
           }
 
@@ -2790,6 +2791,12 @@ Balas HANYA JSON murni:
 
         if (daftarInvestment.length === 0) {
           console.warn(`Hasil scan Catalyst 0 emiten yang lolos filter ketat READY + Score >= ${MIN_HIGH_SCORE}.`);
+          await logSystemError(
+            "WARNING",
+            "INVESTMENT",
+            `0 emiten Catalyst lolos filter READY >= ${MIN_HIGH_SCORE}`,
+            `rawList=${rawList.length}, enriched=${enrichedCandidates.length}, aiOk=${Boolean(aiInv)}, newsCorp=${corporateNewsPool.length}`
+          );
           return;
         }
 
