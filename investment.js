@@ -14,9 +14,18 @@
   const expandedInvTickers = new Set();
 
   function toArrayInvSafe(val) {
-    if (Array.isArray(val)) return val;
+    if (Array.isArray(val)) return val.filter(Boolean);
     if (val && typeof val === "object") {
-      return Object.keys(val).sort().map((k) => val[k]);
+      return Object.keys(val)
+        .sort()
+        .map((k) => {
+          const item = val[k];
+          if (item && typeof item === "object" && !item.ticker) {
+            return Object.assign({ ticker: String(k).toUpperCase() }, item);
+          }
+          return item;
+        })
+        .filter(Boolean);
     }
     return [];
   }
@@ -381,16 +390,27 @@
     };
   }
 
+  function getBlockedMorningTickersInv() {
+    const blocked = new Set();
+    const mState =
+      (typeof window !== "undefined" && window.appState) ||
+      (typeof appState !== "undefined" ? appState : null);
+    if (!mState || typeof mState !== "object") return blocked;
+
+    ["daftar_sinyal", "daftar_bpjs", "daftar_morning", "sinyal", "signals", "items"].forEach((k) => {
+      toArrayInvSafe(mState[k]).forEach((item) => {
+        const raw = typeof item === "string" ? item : (item && (item.ticker || item.kode || item.symbol));
+        const t = String(raw || "").replace(/\.JK$/i, "").toUpperCase().trim();
+        if (t) blocked.add(t);
+      });
+    });
+    return blocked;
+  }
+
   function sinkronisasiKandidatInvestmentTerkunci(incomingList, newsPool) {
     const vault = loadInvVault();
     const todayKey = getInvWibDateKey();
-
-    // Bersihkan cache lama yang tidak memenuhi syarat READY + Confidence >= 80
-    Object.keys(vault.items).forEach((t) => {
-      if (!evaluasiKelayakanInvestment(vault.items[t])) {
-        delete vault.items[t];
-      }
-    });
+    const blocked = getBlockedMorningTickersInv();
 
     const liveMap = {};
     (incomingList || []).forEach((item) => {
@@ -405,21 +425,22 @@
 
     Object.keys(liveMap).forEach((ticker) => {
       const incoming = liveMap[ticker];
-      if (!evaluasiKelayakanInvestment(incoming)) return;
-
+      const existing = vault.items[ticker];
       const cal = kalibrasiLevelInvestment(incoming);
-      if (cal.live <= 1) return;
-
-      const closePrev = firstPositiveNumInv(incoming.harga_close, incoming.close, incoming.prev_close, cal.live);
-      const calcChangePct = closePrev > 0 && cal.live !== closePrev
-        ? Number((((cal.live - closePrev) / closePrev) * 100).toFixed(2))
-        : parseFloat(incoming.change_pct ?? incoming.persen_live ?? incoming.persen_naik ?? 0);
-
       const scoreVal = getInvNumericScore(incoming);
       const relNews = incoming.berita_terkait || findInvRelatedNews(ticker, incoming.katalis_korporasi, newsPool);
-      const existing = vault.items[ticker];
 
       if (!existing) {
+        // Sinyal BARU: wajib lolos skor >= 70, zona akumulasi, & tidak ada di Morning
+        if (blocked.has(ticker)) return;
+        if (!evaluasiKelayakanInvestment(incoming)) return;
+        if (cal.live <= 1) return;
+
+        const closePrev = firstPositiveNumInv(incoming.harga_close, incoming.close, incoming.prev_close, cal.live);
+        const calcChangePct = closePrev > 0 && cal.live !== closePrev
+          ? Number((((cal.live - closePrev) / closePrev) * 100).toFixed(2))
+          : parseFloat(incoming.change_pct ?? incoming.persen_live ?? incoming.persen_naik ?? 0);
+
         vault.items[ticker] = {
           ...incoming,
           ticker,
@@ -446,17 +467,30 @@
           is_cached_vault: false
         };
       } else {
-        const livePx = cal.live;
+        // Sinyal LAMA: tetap hidup walau lewat zona akumulasi / skor turun — cek TP & SL saja
+        const cachedLive = getCachedLivePriceInv(ticker);
+        const rawLive = firstPositiveNumInv(cachedLive, incoming.harga_live, incoming.harga_close, incoming.harga);
+        const livePx = rawLive > 1 ? roundToIdxTickInv(rawLive, "nearest") : Number(existing.harga_live || 0);
+
+        const closePrev = firstPositiveNumInv(incoming.harga_close, incoming.close, incoming.prev_close, existing.harga_close, livePx);
+        const calcChangePct = closePrev > 0 && livePx > 1 && livePx !== closePrev
+          ? Number((((livePx - closePrev) / closePrev) * 100).toFixed(2))
+          : parseFloat(incoming.change_pct ?? incoming.persen_live ?? incoming.persen_naik ?? existing.change_pct ?? 0);
+
+        const tpTarget = Number(existing.target_tp_50 || cal.tp || 0);
+        const slTarget = Number(existing.batas_invalidasi_sl || cal.sl || 0);
         let statusSwing = existing.status_swing || "ACCUMULATING";
-        if (livePx >= existing.target_tp_50) statusSwing = "TP_HIT";
-        else if (livePx <= existing.batas_invalidasi_sl) statusSwing = "INVALIDATED";
+        if (statusSwing === "ACCUMULATING" && rawLive > 1) {
+          if (tpTarget > 1 && livePx >= tpTarget) statusSwing = "TP_HIT";
+          else if (slTarget > 1 && livePx <= slTarget) statusSwing = "INVALIDATED";
+        }
 
         const mergedScore = Math.max(getInvNumericScore(existing), scoreVal);
         vault.items[ticker] = {
           ...existing,
           ...incoming,
           ticker,
-          status_ready: "READY",
+          status_ready: existing.status_ready || "READY",
           score_sinyal: mergedScore,
           skor_multibagger: mergedScore,
           confidence: mergedScore,
@@ -466,14 +500,15 @@
           persen_live: calcChangePct,
           area_akumulasi_min: existing.area_akumulasi_min || cal.akumMin,
           area_akumulasi_max: existing.area_akumulasi_max || cal.akumMax,
-          target_tp_50: existing.target_tp_50 || cal.tp,
-          batas_invalidasi_sl: existing.batas_invalidasi_sl || cal.sl,
+          target_tp_50: tpTarget,
+          batas_invalidasi_sl: slTarget,
           tp_pct: existing.tp_pct || cal.tpPct,
           sl_pct: existing.sl_pct || cal.slPct,
           berita_terkait: relNews,
           berita_judul: incoming.berita_judul || relNews.judul,
           berita_gambar: incoming.berita_gambar || relNews.gambar,
           berita_link: incoming.berita_link || relNews.link,
+          locked_date: existing.locked_date || todayKey,
           status_swing: statusSwing,
           is_cached_vault: false
         };
@@ -482,19 +517,34 @@
 
     Object.keys(vault.items).forEach((ticker) => {
       if (!liveMap[ticker]) {
+        const existing = vault.items[ticker];
+        if (!existing) {
+          delete vault.items[ticker];
+          return;
+        }
         const cachedLive = getCachedLivePriceInv(ticker);
         if (cachedLive > 1) {
-          vault.items[ticker].harga_live = roundToIdxTickInv(cachedLive, "nearest");
+          const livePx = roundToIdxTickInv(cachedLive, "nearest");
+          existing.harga_live = livePx;
+          if (existing.status_swing === "ACCUMULATING") {
+            if (existing.target_tp_50 > 1 && livePx >= existing.target_tp_50) existing.status_swing = "TP_HIT";
+            else if (existing.batas_invalidasi_sl > 1 && livePx <= existing.batas_invalidasi_sl) existing.status_swing = "INVALIDATED";
+          }
         }
-        vault.items[ticker].is_cached_vault = true;
+        if (existing.status_swing !== "ACCUMULATING") {
+          delete vault.items[ticker];
+        } else {
+          existing.is_cached_vault = true;
+        }
       }
     });
 
     vault.updatedDate = todayKey;
     saveInvVault(vault);
 
+    // Tampil HANYA yang masih ACCUMULATING (TP_HIT & INVALIDATED langsung hilang) dan tidak bentrok Morning
     const hasil = Object.values(vault.items)
-      .filter((item) => item && item.harga_live > 1 && item.status_swing !== "INVALIDATED" && evaluasiKelayakanInvestment(item))
+      .filter((item) => item && item.harga_live > 1 && item.status_swing === "ACCUMULATING" && !blocked.has(item.ticker))
       .sort((a, b) => getInvNumericScore(b) - getInvNumericScore(a));
 
     window.__cfSignalMetaByTicker = window.__cfSignalMetaByTicker || {};
