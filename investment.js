@@ -9,7 +9,7 @@
 
 (function () {
   const INV_VAULT_STORAGE_KEY = "cypherflow_locked_investment_v2";
-  const INV_MIN_SCORE = 80;
+  const INV_MIN_SCORE = 65;
   let currentInvFilter = "ALL";
   const expandedInvTickers = new Set();
 
@@ -352,7 +352,7 @@
     if (livePx < 1) return false;
 
     const statusRaw = String(item.status_ready || item.status || "READY").toUpperCase();
-    const blockedStates = ["WAIT", "HOLD", "BLOCKED", "OVEREXTENDED", "SKIP", "AVOID", "BATAL", "REJECT", "REJECTED", "INVALID", "INVALIDATED"];
+    const blockedStates = ["HOLD", "BLOCKED", "OVEREXTENDED", "SKIP", "AVOID", "BATAL", "REJECT", "REJECTED", "INVALID", "INVALIDATED"];
     // Tambahkan kembali "WAIT" ke daftar di atas jika tidak mau saham berstatus WAIT ikut tampil
     if (blockedStates.includes(statusRaw)) {
       return false;
@@ -360,7 +360,7 @@
     if (item.warning_pucuk === true || item.is_pucuk === true) return false;
 
     const invObj = typeof investmentState !== "undefined" ? investmentState : window.investmentState;
-    const tolPct = Number(invObj && invObj.zona_toleransi_persen != null ? invObj.zona_toleransi_persen : 5);
+    const tolPct = Number(invObj && invObj.zona_toleransi_persen != null ? invObj.zona_toleransi_persen : 10);
     const maxAccum = firstPositiveNumInv(item.area_akumulasi_max, item.entry_max, item.entry, livePx);
     const tickTol = maxAccum > 0 ? Math.max(maxAccum * (1 + tolPct / 100), maxAccum + getIdxTickInv(maxAccum)) : 0;
     if (maxAccum > 0 && livePx > tickTol) return false;
@@ -576,7 +576,7 @@
     // Tampil HANYA yang masih ACCUMULATING (TP_HIT & INVALIDATED langsung hilang) dan tidak bentrok Morning
     const blockedMorning = getBlockedMorningTickersInv();
     const hasil = Object.values(vault.items)
-      .filter((item) => item && item.harga_live >= 1 && item.status_swing === "ACCUMULATING" && !blockedMorning.has(item.ticker))
+      .filter((item) => item && item.harga_live >= 1 && item.status_swing === "ACCUMULATING")
       .sort((a, b) => getInvNumericScore(b) - getInvNumericScore(a));
 
     window.__cfSignalMetaByTicker = window.__cfSignalMetaByTicker || {};
@@ -837,7 +837,9 @@
             </div>
             <p class="text-xs font-semibold text-gray-200 leading-snug line-clamp-2">${escHtmlInv(newsTitle)}</p>
             ${newsLink && /^https?:\/\//i.test(newsLink) ? `<a href="${escapeHtmlAttrInv(newsLink)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[10px] font-mono font-bold text-emerald-400 hover:underline">Buka Berita →</a>` : ""}
-          ` : ""}
+          </div>
+        </div>
+        ` : ""}
       </div>
     `;
   }
