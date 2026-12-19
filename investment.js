@@ -121,6 +121,28 @@
     return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
   }
 
+   function getRealImgUrlInv(url) {
+    const s = String(url || "").trim();
+    if (!s || s === "#" || s.startsWith("data:image/svg+xml")) return "";
+    return /^https?:\/\//i.test(s) ? s : "";
+  }
+
+  function cleanKatalisTextInv(txt) {
+    return String(txt || "").replace(/^\[(?:READY|WAIT|FILTERED)[^\]]*\]\s*/i, "").trim();
+  }
+
+  function getInvTagLabel(item) {
+    return (item && (item.label_pilar || item.tipe_katalis || item.pilar_utama)) || "AKUMULASI INSTITUSI";
+  }
+
+  function getInvHorizon(item) {
+    return (item && (item.horizon_estimasi || item.horizon_waktu)) || "2 – 6 Bulan";
+  }
+
+  function getInvHistory(item) {
+    return toArrayInvSafe(item && (item.riwayat_harga || item.history_prices || item.weekly_prices || item.sparkline));
+  }
+
   function isInvProLocked() {
     return typeof window.hasFullProAccess === "function" ? !window.hasFullProAccess() : false;
   }
@@ -354,41 +376,29 @@
       ? window.__cfLatestNewsItems
       : [];
 
+    const tkRegex = t ? new RegExp(`\\b${t.replace(/[^A-Z0-9]/g, "")}\\b`) : null;
     let found = null;
-    for (let i = 0; i < list.length; i++) {
-      const n = list[i];
-      if (!n) continue;
-      const em = String(n.emiten_terkait || n.ticker || "").toUpperCase();
-      const title = String(n.judul || n.title || "").toUpperCase();
-      if (t && (em.indexOf(t) !== -1 || title.indexOf(t) !== -1)) {
-        found = n;
-        break;
+    if (tkRegex) {
+      for (let i = 0; i < list.length; i++) {
+        const n = list[i];
+        if (!n) continue;
+        const em = String(n.emiten_terkait || n.ticker || "").toUpperCase();
+        const title = String(n.judul || n.title || "").toUpperCase();
+        if (tkRegex.test(em) || tkRegex.test(title)) {
+          found = n;
+          break;
+        }
       }
     }
-    if (!found && list.length > 0) {
-      found = list[0];
-    }
 
-    const fallbackImg = buildInvNewsFallbackImg(fallbackCatalyst || `Katalis Korporasi ${t}`, t || "CATALYST");
-
-    if (found) {
-      const j = found.judul || found.title || fallbackCatalyst || `Katalis Korporasi ${t}`;
-      const img = found.gambar || found.image || fallbackImg;
-      return {
-        judul: j,
-        sumber: found.sumber || found.source || "CATALYST RADAR",
-        waktu: found.waktu || found.published_at || "Terkini",
-        link: found.link || found.url || "#",
-        gambar: img
-      };
-    }
+    if (!found) return null;
 
     return {
-      judul: fallbackCatalyst || `Katalis Korporasi & Akumulasi ${t}`,
-      sumber: "INSTITUTIONAL SWING",
-      waktu: "Terkini",
-      link: "#",
-      gambar: fallbackImg
+      judul: found.judul || found.title || "",
+      sumber: found.sumber || found.source || "Berita Pasar",
+      waktu: found.waktu || found.published_at || "Terkini",
+      link: found.link || found.url || "",
+      gambar: getRealImgUrlInv(found.gambar || found.image)
     };
   }
 
@@ -430,7 +440,13 @@
       const cal = kalibrasiLevelInvestment(incoming);
       const scoreVal = getInvNumericScore(incoming);
       const relNews = incoming.berita_terkait || findInvRelatedNews(ticker, incoming.katalis_korporasi, newsPool);
-      const incomingDate = String(incoming.tanggal_bursa || incoming.locked_date || todayKey);
+      const incomingDate = String(incoming.tanggal_bursa || incoming.tanggal_call || incoming.locked_date || todayKey);
+      const hasIncomingNews = Boolean(String(incoming.berita_judul || "").trim());
+      const resolvedNewsJudul = hasIncomingNews ? incoming.berita_judul : (relNews ? relNews.judul : "");
+      const resolvedNewsGambar = getRealImgUrlInv(hasIncomingNews ? incoming.berita_gambar : (relNews ? relNews.gambar : ""));
+      const resolvedNewsLink = hasIncomingNews ? (incoming.berita_link || "") : (relNews ? (relNews.link || "") : "");
+      const resolvedNewsSumber = hasIncomingNews ? (incoming.berita_sumber || "Berita Pasar") : (relNews ? (relNews.sumber || "Berita Pasar") : "");
+      const resolvedNewsWaktu = hasIncomingNews ? (incoming.berita_waktu || "") : (relNews ? (relNews.waktu || "") : "");
       const isReEntryAllowed = Boolean(
         existing &&
         existing.status_swing !== "ACCUMULATING" &&
@@ -455,7 +471,7 @@
         vault.items[ticker] = {
           ...incoming,
           ticker,
-          status_ready: "READY",
+          status_ready: incoming.status_ready || "READY",
           score_sinyal: scoreVal,
           skor_multibagger: scoreVal,
           confidence: scoreVal,
@@ -469,10 +485,12 @@
           batas_invalidasi_sl: cal.sl,
           tp_pct: cal.tpPct,
           sl_pct: cal.slPct,
-          berita_terkait: relNews,
-          berita_judul: incoming.berita_judul || relNews.judul,
-          berita_gambar: incoming.berita_gambar || relNews.gambar,
-          berita_link: incoming.berita_link || relNews.link,
+          berita_terkait: relNews || null,
+          berita_judul: resolvedNewsJudul,
+          berita_gambar: resolvedNewsGambar,
+          berita_link: resolvedNewsLink,
+          berita_sumber: resolvedNewsSumber,
+          berita_waktu: resolvedNewsWaktu,
           locked_date: todayKey,
           status_swing: cal.live >= cal.tp ? "TP_HIT" : cal.live <= cal.sl ? "INVALIDATED" : "ACCUMULATING",
           is_cached_vault: false
@@ -515,10 +533,12 @@
           batas_invalidasi_sl: slTarget,
           tp_pct: existing.tp_pct || cal.tpPct,
           sl_pct: existing.sl_pct || cal.slPct,
-          berita_terkait: relNews,
-          berita_judul: incoming.berita_judul || relNews.judul,
-          berita_gambar: incoming.berita_gambar || relNews.gambar,
-          berita_link: incoming.berita_link || relNews.link,
+          berita_terkait: relNews || existing.berita_terkait || null,
+          berita_judul: resolvedNewsJudul || existing.berita_judul || "",
+          berita_gambar: resolvedNewsJudul ? resolvedNewsGambar : getRealImgUrlInv(existing.berita_gambar),
+          berita_link: resolvedNewsJudul ? resolvedNewsLink : (existing.berita_link || ""),
+          berita_sumber: resolvedNewsJudul ? resolvedNewsSumber : (existing.berita_sumber || ""),
+          berita_waktu: resolvedNewsJudul ? resolvedNewsWaktu : (existing.berita_waktu || ""),
           locked_date: existing.locked_date || todayKey,
           status_swing: statusSwing,
           is_cached_vault: false
@@ -566,7 +586,11 @@
       const scoreVal = getInvNumericScore(merged);
       const livePx = Number(merged.harga_live || merged.harga_close || 0);
       const relNews = merged.berita_terkait || findInvRelatedNews(ticker, merged.katalis_korporasi, newsPool);
-      const histPrices = toArrayInvSafe(merged.history_prices || merged.weekly_prices || merged.sparkline);
+      const histPrices = getInvHistory(merged);
+      const hasMergedNews = Boolean(String(merged.berita_judul || "").trim());
+      const metaNewsJudul = hasMergedNews ? merged.berita_judul : (relNews ? relNews.judul : "");
+      const metaNewsGambar = getRealImgUrlInv(hasMergedNews ? merged.berita_gambar : (relNews ? relNews.gambar : ""));
+      const metaNewsLink = hasMergedNews ? (merged.berita_link || "") : (relNews ? (relNews.link || "") : "");
 
       window.__cfSignalMetaByTicker[ticker] = Object.assign(
         {},
@@ -577,17 +601,17 @@
           score_sinyal: scoreVal,
           skor_multibagger: scoreVal,
           confidence: scoreVal,
-          status_ready: "READY",
+          status_ready: merged.status_ready || "READY",
           entry: Number(merged.area_akumulasi_max || merged.harga_close || livePx),
           target_tp: Number(merged.target_tp_50 || 0),
           cut_loss: Number(merged.batas_invalidasi_sl || 0),
           harga_live: livePx,
           harga_close: Number(merged.harga_close || livePx),
-          alasan: merged.katalis_korporasi || "-",
-          berita_terkait: relNews,
-          berita_judul: merged.berita_judul || relNews.judul,
-          berita_gambar: merged.berita_gambar || relNews.gambar,
-          berita_link: merged.berita_link || relNews.link
+          alasan: cleanKatalisTextInv(merged.katalis_korporasi) || "-",
+          berita_terkait: relNews || null,
+          berita_judul: metaNewsJudul,
+          berita_gambar: metaNewsGambar,
+          berita_link: metaNewsLink
         }
       );
 
@@ -639,11 +663,15 @@
     const slPct = cal.slPct || (live > 0 && sl > 0 ? (((live - sl) / live) * 100).toFixed(1) : "0.0");
 
     const skorMultibagger = getInvNumericScore(item);
-    const katalisTag = item.tipe_katalis || "AKUMULASI INSTITUSI";
-    const horizon = item.horizon_waktu || "1 – 6 Bulan";
-    const histPrices = toArrayInvSafe(item.history_prices || item.weekly_prices || item.sparkline);
-    const adRising = item.ad_rising !== false;
+    const katalisTag = getInvTagLabel(item);
+    const horizon = getInvHorizon(item);
+    const histPrices = getInvHistory(item);
+    const hasAdData = typeof item.ad_rising === "boolean";
+    const adRising = item.ad_rising === true;
     const mfiVal = Number(item.mfi ?? 0);
+    const statusReadyLabel = String(item.status_ready || "READY").toUpperCase();
+    const convictionLabel = item.status_kelayakan || (skorMultibagger >= 86 ? "HIGH CONVICTION" : "ACCUMULATE WATCH");
+    const katalisBersih = cleanKatalisTextInv(item.katalis_korporasi);
     const rvolVal = Number(item.rvol ?? item.lonjakan_volume ?? 1).toFixed(1);
     const atrPct = Number(item.atr_pct ?? 0);
     const rsText = item.rs_ihsg != null && item.rs_ihsg !== "" ? `${Number(item.rs_ihsg) >= 0 ? "+" : ""}${Number(item.rs_ihsg).toFixed(1)}%` : ""; 
@@ -667,12 +695,12 @@
     });
 
     const relNews = item.berita_terkait || findInvRelatedNews(item.ticker, item.katalis_korporasi);
-    const fallbackNewsImg = buildInvNewsFallbackImg(item.katalis_korporasi || item.ticker, item.ticker);
-    const newsImg = item.berita_gambar || (relNews && relNews.gambar) || fallbackNewsImg;
-    const newsTitle = item.berita_judul || (relNews && relNews.judul) || item.katalis_korporasi || `Katalis Korporasi ${item.ticker}`;
-    const newsSource = (relNews && relNews.sumber) || "CATALYST RADAR";
-    const newsTime = (relNews && relNews.waktu) || "Terkini";
-    const newsLink = item.berita_link || (relNews && relNews.link) || "#";
+    const hasItemNews = Boolean(String(item.berita_judul || "").trim());
+    const newsTitle = hasItemNews ? item.berita_judul : (relNews ? relNews.judul : "");
+    const newsImg = getRealImgUrlInv(hasItemNews ? item.berita_gambar : (relNews ? relNews.gambar : ""));
+    const newsSource = hasItemNews ? (item.berita_sumber || "Berita Pasar") : ((relNews && relNews.sumber) || "");
+    const newsTime = hasItemNews ? (item.berita_waktu || "") : ((relNews && relNews.waktu) || "");
+    const newsLink = hasItemNews ? (item.berita_link || "") : ((relNews && relNews.link) || "");
 
     window.chartPayloads = window.chartPayloads || {};
     window.chartPayloads[`INVESTMENT_${item.ticker}`] = {
@@ -688,12 +716,11 @@
 
     return `
       <div class="watchlist-row ${isExpanded ? "is-expanded" : ""}" data-ticker="${escapeHtmlAttrInv(item.ticker)}" onclick="toggleInvDetail('${escapeHtmlAttrInv(item.ticker)}')">
-        <div class="cf-ready-confidence-bar flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-stroke/70">
           <div class="flex items-center gap-1.5">
-            <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-mono font-extrabold text-emerald-300 tracking-wide">READY</span>
+            <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-mono font-extrabold text-emerald-300 tracking-wide">${escHtmlInv(statusReadyLabel)}</span>
             <span class="px-2 py-0.5 rounded-md bg-accent/15 border border-accent/40 text-[10px] font-mono font-extrabold text-accent">CONFIDENCE ${skorMultibagger}/100</span>
           </div>
-          <span class="text-[10px] font-mono text-gray-400">PROBABILITAS TINGGI</span>
+          <span class="text-[10px] font-mono text-gray-400">${escHtmlInv(convictionLabel)}</span>
         </div>
 
         <div class="flex items-center justify-between gap-3">
@@ -712,8 +739,8 @@
                    <span>Risiko <strong class="text-[#F43F5E]">${formatAngkaInv(sl)}</strong></span>`}
             </div>
             <div class="flex items-center gap-2 flex-wrap mt-2 text-[10px] font-mono">
-              <span class="px-2 py-0.5 rounded ${adRising ? "bg-emerald-500/10 border-emerald-400/30 text-emerald-300" : "bg-[#222732] border-[#2A303C] text-slate-300"} border">AD Line ${adRising ? "Naik ▲" : "Netral"}</span>
-              <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">MFI14 <strong class="text-emerald-300">${mfiVal > 0 ? mfiVal : "-"}</strong></span>
+              <span class="px-2 py-0.5 rounded ${hasAdData && adRising ? "bg-emerald-500/10 border-emerald-400/30 text-emerald-300" : "bg-[#222732] border-[#2A303C] text-slate-300"} border">AD Line ${hasAdData ? (adRising ? "Naik ▲" : "Datar") : "-"}</span>
+              <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">MFI14 <strong class="${mfiVal > 50 ? "text-emerald-300" : "text-slate-300"}">${mfiVal > 0 ? mfiVal : "-"}</strong></span>
               <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">RVOL <strong class="text-[#D4AF6A]">${rvolVal}x</strong></span>
               ${atrPct > 0 ? `<span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-300">ATR ${atrPct}%</span>` : ""}
               ${rsText ? `<span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">RS IHSG <strong class="text-emerald-300">${rsText}</strong></span>` : ""}
@@ -798,19 +825,17 @@
           </div>
         ` : ""}
 
+        ${newsTitle ? `
         <div class="cf-signal-news-card mt-3 pt-3 border-t border-stroke/80 flex items-center gap-3" onclick="event.stopPropagation()">
-          <img src="${escapeHtmlAttrInv(newsImg)}" alt="${escapeHtmlAttrInv(item.ticker)} catalyst" class="w-20 h-14 sm:w-24 sm:h-16 rounded-lg object-cover border border-stroke shrink-0 bg-canvas" onerror="this.onerror=null;this.src='${escapeHtmlAttrInv(fallbackNewsImg)}';" />
+          ${newsImg ? `<img src="${escapeHtmlAttrInv(newsImg)}" alt="${escapeHtmlAttrInv(item.ticker)} catalyst" class="w-20 h-14 sm:w-24 sm:h-16 rounded-lg object-cover border border-stroke shrink-0 bg-canvas" loading="lazy" onerror="this.onerror=null;this.style.display='none';" />` : ""}
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 text-[10px] font-mono text-accent mb-0.5">
               <span class="font-bold">KATALIS KORPORASI</span>
-              <span class="text-gray-500">•</span>
-              <span class="text-gray-400 truncate">${escHtmlInv(newsSource)} (${escHtmlInv(newsTime)})</span>
+              ${newsSource ? `<span class="text-gray-500">•</span><span class="text-gray-400 truncate">${escHtmlInv(newsSource)}${newsTime ? ` (${escHtmlInv(newsTime)})` : ""}</span>` : ""}
             </div>
             <p class="text-xs font-semibold text-gray-200 leading-snug line-clamp-2">${escHtmlInv(newsTitle)}</p>
             ${newsLink && newsLink !== "#" ? `<a href="${escapeHtmlAttrInv(newsLink)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[10px] font-mono font-bold text-emerald-400 hover:underline">Buka Berita →</a>` : ""}
           </div>
-        </div>
-      </div>
     `;
   }
 
@@ -821,7 +846,7 @@
     const summaryText =
       (state && (state.ringkasan_strategi || state.alasan_seleksi || state.ringkasan)) ||
       (state && state.updated_at
-        ? `Pemindaian katalis korporasi & akumulasi institusi selesai (Acuan EOD: ${eodDate}). Saat ini terdapat ${readyCount} emiten berstatus READY dengan skor ≥ 80/100.`
+        ? `Pemindaian katalis korporasi & akumulasi institusi selesai (Acuan EOD: ${eodDate}). Saat ini terdapat ${readyCount} emiten berstatus READY dengan skor ≥ ${INV_MIN_SCORE}/100.`
         : "Belum ada data pemindaian katalis korporasi dari server untuk sesi ini.");
 
     // 1. Update label Acuan EOD IDX
@@ -907,19 +932,19 @@
           <div class="bg-[#1A1E26] border border-[#2A303C] rounded-2xl p-4 sm:p-5">
             <div class="flex items-center justify-between mb-3">
               <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-[#D4AF6A]">Katalis Korporasi &amp; Sentimen Terdeteksi</h3>
-              <span class="text-[11px] font-mono text-slate-400">${newsList.length} katalis bergambar</span>
+              <span class="text-[11px] font-mono text-slate-400">${newsList.length} berita katalis</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               ${newsList.slice(0, 4).map((n) => {
                 const titleText = n.judul || n.title || "Katalis Emiten Terdeteksi";
-                const fallbackImg = buildInvNewsFallbackImg(titleText, n.emiten_terkait || "CATALYST");
-                const imgUrl = n.gambar || n.image || fallbackImg;
+                const imgUrl = getRealImgUrlInv(n.gambar || n.image);
                 const linkUrl = n.link || n.url || "#";
                 return `
                   <div class="bg-[#12151A] border border-[#2A303C] rounded-xl p-3 flex flex-col justify-between gap-2.5">
+                    ${imgUrl ? `
                     <div class="w-full h-36 sm:h-40 rounded-lg overflow-hidden border border-[#2A303C] bg-canvas">
-                      <img src="${escapeHtmlAttrInv(imgUrl)}" alt="${escapeHtmlAttrInv(titleText)}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null;this.src='${escapeHtmlAttrInv(fallbackImg)}';" />
-                    </div>
+                      <img src="${escapeHtmlAttrInv(imgUrl)}" alt="${escapeHtmlAttrInv(titleText)}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null;this.parentElement.style.display='none';" />
+                    </div>` : ""}
                     <div>
                       <div class="flex items-center justify-between gap-2 text-[10px] font-mono text-[#D4AF6A] mb-1">
                         <span>${escHtmlInv(n.emiten_terkait || "EMITEN IDX")} • ${escHtmlInv(n.kategori || "AKSI KORPORASI")}</span>
@@ -945,13 +970,22 @@
     let items = sinkronisasiKandidatInvestmentTerkunci(rawIncomingList, newsList);
 
     if (currentInvFilter === "CORP") {
-      items = items.filter(
-        (i) =>
-          String(i.tipe_katalis || "").toUpperCase().includes("KORPORASI") ||
-          String(i.katalis_korporasi || "").toLowerCase().includes("dividen") ||
-          String(i.katalis_korporasi || "").toLowerCase().includes("akuisisi")
-      );
-    } else if (currentInvFilter === "ACCUM") {
+      items = items.filter((i) => {
+        const tag = `${i.pilar_utama || ""} ${i.label_pilar || ""} ${i.tipe_katalis || ""}`.toUpperCase();
+        const kat = String(i.katalis_korporasi || "").toLowerCase();
+        return (
+          tag.includes("KORPORASI") ||
+          tag.includes("AKUISISI") ||
+          tag.includes("BACKDOOR") ||
+          tag.includes("RIGHTS_ISSUE") ||
+          tag.includes("INJEKSI") ||
+          kat.includes("dividen") ||
+          kat.includes("akuisisi") ||
+          kat.includes("rights issue")
+        );
+      });
+    }
+    else if (currentInvFilter === "ACCUM") {
       items = items.filter((i) => Number(i.harga_live || 0) <= Number(i.area_akumulasi_max || Infinity));
     }
 
@@ -961,8 +995,8 @@
     if (items.length === 0) {
       container.innerHTML = `
         <div class="bg-[#1A1E26] border border-[#2A303C] rounded-2xl p-8 text-center">
-          <div class="text-sm font-bold text-white">Belum Ada Kandidat Akumulasi Berstatus READY (Skor ≥ 80)</div>
-          <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto">Mesin penyaring hanya menampilkan emiten dengan katalis valid yang berada di zona akumulasi (belum pucuk) dengan skor ≥ 80/100.</p>
+          <div class="text-sm font-bold text-white">Belum Ada Kandidat Akumulasi Berstatus READY (Skor ≥ ${INV_MIN_SCORE})</div>
+          <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto">Mesin penyaring hanya menampilkan emiten dengan katalis valid yang berada di zona akumulasi (belum pucuk) dengan skor ≥ ${INV_MIN_SCORE}/100.</p>
         </div>
       `;
       return;
@@ -994,14 +1028,14 @@
     const teks = [
       `CypherFlow — STAR GROUP (Catalyst & Accumulation Radar)`,
       `Acuan EOD: ${eodDate}`,
-      `Emiten: ${item.ticker} (READY • Confidence ${score}/100 • ${item.tipe_katalis || "AKUMULASI INSTITUSI"})`,
+      `Emiten: ${item.ticker} (${String(item.status_ready || "READY").toUpperCase()} • Confidence ${score}/100 • ${getInvTagLabel(item)})`,
       `Harga Terakhir: ${fmtIdrInv(cal.live)}`,
-      `Indikator Akumulasi: AD Line ${item.ad_rising !== false ? "Naik" : "Netral"} • MFI14 ${Number(item.mfi ?? 0) > 0 ? item.mfi : "-"} • RVOL ${Number(item.rvol ?? item.lonjakan_volume ?? 1).toFixed(1)}x${Number(item.atr_pct ?? 0) > 0 ? ` • ATR ${item.atr_pct}%` : ""}`, 
+      `Indikator Akumulasi: AD Line ${typeof item.ad_rising === "boolean" ? (item.ad_rising ? "Naik" : "Datar") : "-"} • MFI14 ${Number(item.mfi ?? 0) > 0 ? item.mfi : "-"} • RVOL ${Number(item.rvol ?? item.lonjakan_volume ?? 1).toFixed(1)}x${Number(item.atr_pct ?? 0) > 0 ? ` • ATR ${item.atr_pct}%` : ""}`, 
       `Zona Akumulasi: ${fmtIdrInv(cal.akumMin)} - ${fmtIdrInv(cal.akumMax)}`,
       `Target Swing (+${cal.tpPct}%): ${fmtIdrInv(cal.tp)}`,
       `Batas Risiko ATR (-${cal.slPct}%): ${fmtIdrInv(cal.sl)}`,
-      `Horizon Waktu: ${item.horizon_waktu || "1 – 6 Bulan"}`,
-      `Katalis: ${item.katalis_korporasi || "-"}`,
+      `Horizon Waktu: ${getInvHorizon(item)}`,
+      `Katalis: ${cleanKatalisTextInv(item.katalis_korporasi) || "-"}`,
       `Disclaimer: CypherFlow adalah alat penyaring data pasar (stock screener) independen, bukan penasihat investasi berizin OJK.`
     ].join("\n");
 
@@ -1022,13 +1056,16 @@
     const rawIncomingList = toArrayInvSafe(
       invObj && (invObj.daftar_investment || invObj.kandidat_investment || invObj.daftar_sinyal || invObj.rekomendasi_investment)
     );
-    const validList = sinkronisasiKandidatInvestmentTerkunci(rawIncomingList, []);
+    const validList = sinkronisasiKandidatInvestmentTerkunci(
+      rawIncomingList,
+      toArrayInvSafe(invObj && (invObj.katalis_berita_terdeteksi || invObj.berita_katalis))
+    );
     if (validList.length === 0) {
-      notifyInvSafe("Belum ada kandidat Akumulasi & Swing READY (Skor ≥ 80) untuk disalin.", "err");
+      notifyInvSafe(`Belum ada kandidat Akumulasi & Swing READY (Skor ≥ ${INV_MIN_SCORE}) untuk disalin.`, "err");
       return;
     }
     const eodDate = (invObj && (invObj.tanggal_bursa || invObj.eod_date)) || "-";
-    const header = `CATALYST & ACCUMULATION READY (CONFIDENCE ≥ 80) — CypherFlow | STAR GROUP (${eodDate})\n\n`;
+    const header = `CATALYST & ACCUMULATION READY CONFIDENCE ≥ ${INV_MIN_SCORE} — CypherFlow | STAR GROUP (${eodDate})\n\n`;
     const body = validList
       .map((i) => {
         const cal = kalibrasiLevelInvestment(i);
