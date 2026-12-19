@@ -929,9 +929,9 @@
           var sVw = (aboveVwap && distPct >= 0 && distPct <= 2.5) ? 25 : (aboveVwap && distPct <= 4.5) ? 19 : aboveVwap ? 14 : 6;
           var sM = (iChg >= 2.0 && iChg <= 7.5) ? 25 : (iChg > 7.5 && iChg <= 9.5) ? 18 : (iChg >= 1.5) ? 16 : 9;
           var sL = Number(item.nilai_transaksi_miliar || 0) >= 20 ? 13 : 9;
-          var recomputed = Math.min(99, sV + sVw + sM + sL);
           var stored = Number(item.score_sinyal || 0);
-          return Math.max(stored, recomputed);
+          if (stored > 0) return Math.min(99, Math.round(stored));
+          return Math.min(99, sV + sVw + sM + sL);
         }
 
         var existingScore = Number(item.score_sinyal || item.skor_multibagger || 0);
@@ -2054,12 +2054,12 @@
         <section id="box-rekomendasi-scalp" class="space-y-3"></section>
 
         <div id="intraday-signals-section" class="space-y-3">
-          <div class="flex items-center justify-between px-1">
-            <div>
-              <h3 class="text-base sm:text-lg font-extrabold text-white">Tape Scanner READY (Confidence ≥ 80)</h3>
-              <p class="text-xs text-slate-400">Daftar Emiten Terfilter Berdasarkan Frekuensi Agresif, VWAP & Relative Volume</p>
+          <div class="flex items-start justify-between gap-3 px-1">
+            <div class="min-w-0">
+              <h3 class="text-base sm:text-lg font-extrabold text-white leading-snug">Tape Scanner READY</h3>
+              <p class="text-xs text-slate-400 mt-0.5 leading-relaxed">Emiten terfilter dari frekuensi agresif, VWAP &amp; relative volume</p>
             </div>
-            <span id="count-reguler-scalp" class="px-3 py-1 rounded-full bg-[#1A1E26] border border-[#2A303C] text-xs font-mono font-bold text-slate-200">0 emiten</span>
+            <span id="count-reguler-scalp" class="px-3 py-1 rounded-full bg-[#1A1E26] border border-[#2A303C] text-[11px] font-mono font-bold text-slate-200 whitespace-nowrap shrink-0 mt-0.5">0 emiten</span>
           </div>
           <div id="container-scalping" class="space-y-3"></div>
         </div>
@@ -2705,7 +2705,10 @@
               sumber: meta.insider_tokoh || 'Catalyst News'
             } : null);
 
-            if (relNews && relNews.judul) {
+              var isIntradayList = (cid === 'container-scalping' || cid === 'box-rekomendasi-scalp');
+              var isEchoFlow = relNews && /INTRADAY FLOW|MORNING FLOW/i.test(String(relNews.sumber || ''));
+              var hasRealLink = relNews && relNews.link && /^https?:\/\//i.test(String(relNews.link));
+             if (!isIntradayList && relNews && relNews.judul && !isEchoFlow && hasRealLink) {
               var imgUrl = relNews.gambar || window.buildCfNewsFallbackImg(relNews.judul, ticker);
               var newsLink = document.createElement('a');
               newsLink.className = 'cf-signal-news-chip';
