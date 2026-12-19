@@ -720,7 +720,6 @@
         <div class="flex items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-1.5">
             <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-mono font-extrabold text-emerald-300 tracking-wide">${escHtmlInv(statusReadyLabel)}</span>
-            <span class="px-2 py-0.5 rounded-md bg-accent/15 border border-accent/40 text-[10px] font-mono font-extrabold text-accent">CONFIDENCE ${skorMultibagger}/100</span>
           </div>
           <span class="text-[10px] font-mono text-gray-400">${escHtmlInv(convictionLabel)}</span>
         </div>
@@ -771,7 +770,7 @@
                 <div class="sm:hidden">${sparklineHtml}</div>
                 <div class="text-[11px] text-slate-400">
                   <div class="font-semibold text-white">Struktur Akumulasi &amp; Proyeksi Swing Terkalibrasi</div>
-                  <div class="font-mono text-[10px]">Horizon: ${escHtmlInv(horizon)} • Confidence: ${skorMultibagger}/100</div>
+                  <div class="font-mono text-[10px]">Horizon: ${escHtmlInv(horizon)}</div>
                 </div>
               </div>
               <button type="button" onclick="bukaModalChart('${escapeHtmlAttrInv(item.ticker)}', 'INVESTMENT')" class="px-3 py-1.5 rounded-lg bg-[#D4AF6A]/15 hover:bg-[#D4AF6A]/25 border border-[#D4AF6A]/40 text-[#D4AF6A] font-mono font-bold text-[11px] shrink-0 transition">
@@ -937,15 +936,15 @@
           <div class="bg-[#1A1E26] border border-[#2A303C] rounded-2xl p-4 sm:p-5">
             <div class="flex items-center justify-between mb-3">
               <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-[#D4AF6A]">Katalis Korporasi &amp; Sentimen Terdeteksi</h3>
-              <span class="text-[11px] font-mono text-slate-400">${newsList.length} berita katalis</span>
+              <span class="text-[11px] font-mono text-slate-400">${newsList.length} berita • geser →</span>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              ${newsList.slice(0, 4).map((n) => {
+            <div class="flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory">
+              ${newsList.map((n) => {
                 const titleText = n.judul || n.title || "Katalis Emiten Terdeteksi";
                 const imgUrl = getRealImgUrlInv(n.gambar || n.image);
                 const linkUrl = n.link || n.url || "#";
                 return `
-                  <div class="bg-[#12151A] border border-[#2A303C] rounded-xl p-3 flex flex-col justify-between gap-2.5">
+                  <div class="w-[260px] sm:w-[290px] shrink-0 snap-start bg-[#12151A] border border-[#2A303C] rounded-xl p-3 flex flex-col justify-between gap-2.5">
                     ${imgUrl ? `
                     <div class="w-full h-36 sm:h-40 rounded-lg overflow-hidden border border-[#2A303C] bg-canvas">
                       <img src="${escapeHtmlAttrInv(imgUrl)}" alt="${escapeHtmlAttrInv(titleText)}" class="w-full h-full object-cover" loading="lazy" onerror="this.onerror=null;this.parentElement.style.display='none';" />
@@ -1033,7 +1032,7 @@
     const teks = [
       `CypherFlow — STAR GROUP (Catalyst & Accumulation Radar)`,
       `Acuan EOD: ${eodDate}`,
-      `Emiten: ${item.ticker} (${String(item.status_ready || "READY").toUpperCase()} • Confidence ${score}/100 • ${getInvTagLabel(item)})`,
+      `Emiten: ${item.ticker} (${String(item.status_ready || "READY").toUpperCase()} • ${getInvTagLabel(item)})`,
       `Harga Terakhir: ${fmtIdrInv(cal.live)}`,
       `Indikator Akumulasi: AD Line ${typeof item.ad_rising === "boolean" ? (item.ad_rising ? "Naik" : "Datar") : "-"} • MFI14 ${Number(item.mfi ?? 0) > 0 ? item.mfi : "-"} • RVOL ${Number(item.rvol ?? item.lonjakan_volume ?? 1).toFixed(1)}x${Number(item.atr_pct ?? 0) > 0 ? ` • ATR ${item.atr_pct}%` : ""}`, 
       `Zona Akumulasi: ${fmtIdrInv(cal.akumMin)} - ${fmtIdrInv(cal.akumMax)}`,
@@ -1070,12 +1069,12 @@
       return;
     }
     const eodDate = (invObj && (invObj.tanggal_bursa || invObj.eod_date)) || "-";
-    const header = `CATALYST & ACCUMULATION READY CONFIDENCE ≥ ${INV_MIN_SCORE} — CypherFlow | STAR GROUP (${eodDate})\n\n`;
+    const header = `CATALYST & ACCUMULATION READY — CypherFlow | STAR GROUP (${eodDate})\n\n`;
     const body = validList
       .map((i) => {
         const cal = kalibrasiLevelInvestment(i);
         const score = getInvNumericScore(i);
-        return `${i.ticker} [READY • ${score}/100] | Zona: ${cal.akumMin}-${cal.akumMax} | Target: ${cal.tp} (+${cal.tpPct}%) | Risiko: ${cal.sl} (-${cal.slPct}%)`;
+        return `${i.ticker} [READY] | Zona: ${cal.akumMin}-${cal.akumMax} | Target: ${cal.tp} (+${cal.tpPct}%) | Risiko: ${cal.sl} (-${cal.slPct}%)`;
       })
       .join("\n");
 
