@@ -716,7 +716,7 @@
     };
 
     return `
-      <div class="watchlist-row ${isExpanded ? "is-expanded" : ""}" data-ticker="${escapeHtmlAttrInv(item.ticker)}" onclick="toggleInvDetail('${escapeHtmlAttrInv(item.ticker)}')">
+      <div class="watchlist-row ${isExpanded ? "is-expanded" : ""} bg-[#161A22] border border-[#262D3B] rounded-2xl p-4 mb-3.5 shadow-lg transition hover:border-[#D4AF6A]/50" data-ticker="${escapeHtmlAttrInv(item.ticker)}" onclick="toggleInvDetail('${escapeHtmlAttrInv(item.ticker)}')">
         <div class="flex items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-1.5">
             <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-mono font-extrabold text-emerald-300 tracking-wide">${escHtmlInv(statusReadyLabel)}</span>
@@ -740,12 +740,12 @@
                    <span>Target <strong class="text-[#10B981]">${formatAngkaInv(tp)}</strong></span>
                    <span>Risiko <strong class="text-[#F43F5E]">${formatAngkaInv(sl)}</strong></span>`}
             </div>
-            <div class="flex items-center gap-2 flex-wrap mt-2 text-[10px] font-mono">
-              <span class="px-2 py-0.5 rounded ${hasAdData && adRising ? "bg-emerald-500/10 border-emerald-400/30 text-emerald-300" : "bg-[#222732] border-[#2A303C] text-slate-300"} border">AD Line ${hasAdData ? (adRising ? "Naik ▲" : "Datar") : "-"}</span>
-              <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">MFI14 <strong class="${mfiVal > 50 ? "text-emerald-300" : "text-slate-300"}">${mfiVal > 0 ? mfiVal : "-"}</strong></span>
-              <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">RVOL <strong class="text-[#D4AF6A]">${rvolVal}x</strong></span>
-              ${atrPct > 0 ? `<span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-300">ATR ${atrPct}%</span>` : ""}
-              ${rsText ? `<span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">RS IHSG <strong class="text-emerald-300">${rsText}</strong></span>` : ""}
+            <div class="flex items-center gap-2 flex-wrap mt-2 text-[10px] font-mono text-slate-400">
+              ${hasAdData ? `<span class="px-2 py-0.5 rounded-md ${adRising ? "bg-emerald-500/10 text-emerald-300" : "bg-[#1F2530] text-slate-300"}">AD ${adRising ? "Naik ▲" : "Datar"}</span>` : ""}
+              ${mfiVal > 0 ? `<span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">MFI <strong class="${mfiVal > 50 ? "text-emerald-300" : "text-slate-300"}">${mfiVal}</strong></span>` : ""}
+              <span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">RVOL <strong class="text-[#D4AF6A]">${rvolVal}x</strong></span>
+              ${atrPct > 0 ? `<span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">ATR ${atrPct}%</span>` : ""}
+              ${rsText ? `<span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">RS <strong class="text-emerald-300">${rsText}</strong></span>` : ""}
             </div>
           </div>
 
@@ -827,8 +827,8 @@
           </div>
         ` : ""}
 
-        ${newsTitle ? `
-        <div class="cf-signal-news-card mt-3 pt-3 border-t border-stroke/80 flex items-center gap-3" onclick="event.stopPropagation()">
+        ${isExpanded && newsTitle ? `
+        <div class="cf-signal-news-card mt-3 pt-3 border-t border-[#262D3B] flex items-center gap-3" onclick="event.stopPropagation()">
           ${newsImg ? `<img src="${escapeHtmlAttrInv(newsImg)}" alt="${escapeHtmlAttrInv(item.ticker)} catalyst" class="w-20 h-14 sm:w-24 sm:h-16 rounded-lg object-cover border border-stroke shrink-0 bg-canvas" loading="lazy" onerror="this.onerror=null;this.style.display='none';" />` : ""}
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 text-[10px] font-mono text-accent mb-0.5">
