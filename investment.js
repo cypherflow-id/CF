@@ -715,6 +715,15 @@
       historyPrices: histPrices
     };
 
+    const showLevelBar = !isLocked && tp > sl && live > 0;
+    const rangeMin = Math.min(sl, akumMin, live);
+    const rangeMax = Math.max(tp, akumMax, live);
+    const rangeSpan = Math.max(1, rangeMax - rangeMin);
+    const zoneLeftNum = Math.max(0, Math.min(94, ((akumMin - rangeMin) / rangeSpan) * 100));
+    const zoneWidthNum = Math.max(4, Math.min(100 - zoneLeftNum, ((akumMax - akumMin) / rangeSpan) * 100));
+    const livePosNum = Math.max(2, Math.min(98, ((live - rangeMin) / rangeSpan) * 100));
+    const rrRatio = Number(slPct) > 0 && Number(tpPct) > 0 ? (Number(tpPct) / Number(slPct)).toFixed(1) : "";
+
     return `
       <div class="watchlist-row ${isExpanded ? "is-expanded" : ""} bg-[#161A22] border border-[#262D3B] rounded-2xl p-4 mb-3.5 shadow-lg transition hover:border-[#D4AF6A]/50" data-ticker="${escapeHtmlAttrInv(item.ticker)}" onclick="toggleInvDetail('${escapeHtmlAttrInv(item.ticker)}')">
         <div class="flex items-center justify-between gap-2 mb-2">
@@ -764,20 +773,36 @@
 
         ${isExpanded ? `
           <div class="mt-4 pt-4 border-t border-[#2A303C] space-y-3.5" onclick="event.stopPropagation()">
-            <!-- Mobile Sparkline + Full Chart CTA -->
-            <div class="flex items-center justify-between gap-2 bg-[#12151A] border border-[#2A303C] rounded-xl p-2.5">
-              <div class="flex items-center gap-2.5">
-                <div class="sm:hidden">${sparklineHtml}</div>
-                <div class="text-[11px] text-slate-400">
-                  <div class="font-semibold text-white">Struktur Akumulasi &amp; Proyeksi Swing Terkalibrasi</div>
-                  <div class="font-mono text-[10px]">Horizon: ${escHtmlInv(horizon)}</div>
+            <!-- Peta Level Visual & Chart CTA -->
+            <div class="bg-[#12151A] border border-[#2A303C] rounded-xl p-3 space-y-3">
+              <div class="flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-white leading-snug">Peta Level Swing Terkalibrasi</div>
+                  <div class="text-[10px] font-mono text-slate-400 mt-0.5">
+                    Horizon: ${escHtmlInv(horizon)}${!isLocked && rrRatio ? ` • <span class="text-[#D4AF6A] font-semibold">R:R 1 : ${rrRatio}</span>` : ""}
+                  </div>
                 </div>
+                <button type="button" onclick="bukaModalChart('${escapeHtmlAttrInv(item.ticker)}', 'INVESTMENT')" class="px-3 py-1.5 rounded-lg bg-[#D4AF6A]/15 hover:bg-[#D4AF6A]/25 border border-[#D4AF6A]/40 text-[#D4AF6A] font-mono font-bold text-[11px] whitespace-nowrap shrink-0 transition active:scale-95">
+                  Peta Level ⤢
+                </button>
               </div>
-              <button type="button" onclick="bukaModalChart('${escapeHtmlAttrInv(item.ticker)}', 'INVESTMENT')" class="px-3 py-1.5 rounded-lg bg-[#D4AF6A]/15 hover:bg-[#D4AF6A]/25 border border-[#D4AF6A]/40 text-[#D4AF6A] font-mono font-bold text-[11px] shrink-0 transition">
-                Peta Level ⤢
-              </button>
-            </div>
 
+              ${showLevelBar ? `
+                <div>
+                  <div class="relative h-2.5 rounded-full bg-[#1E2430] border border-[#2A303C]">
+                    <!-- Zona Akumulasi -->
+                    <div class="absolute top-0 bottom-0 rounded-full bg-[#D4AF6A]/35 border border-[#D4AF6A]/70" style="left: ${zoneLeftNum.toFixed(1)}%; width: ${zoneWidthNum.toFixed(1)}%;"></div>
+                    <!-- Titik Harga Live -->
+                    <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#12151A] shadow-[0_0_8px_rgba(255,255,255,0.65)]" style="left: ${livePosNum.toFixed(1)}%;" title="Harga: ${formatAngkaInv(live)}"></div>
+                  </div>
+                  <div class="flex items-center justify-between mt-1.5 text-[10px] font-mono tabular-nums">
+                    <span class="text-[#F43F5E]">SL ${formatAngkaInv(sl)}</span>
+                    <span class="text-white font-semibold">● Live ${formatAngkaInv(live)}</span>
+                    <span class="text-[#10B981]">TP ${formatAngkaInv(tp)}</span>
+                  </div>
+                </div>
+              ` : ""}
+            </div>
             ${isLocked ? `
               <div class="rounded-xl bg-[#12151A] border border-[#D4AF6A]/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -818,7 +843,6 @@
                   Salin Data ${escHtmlInv(item.ticker)}
                 </button>
                 <div class="flex items-center gap-3 font-mono text-[11px]">
-                  <button type="button" onclick="bukaModalChart('${escapeHtmlAttrInv(item.ticker)}', 'INVESTMENT')" class="text-[#D4AF6A] font-bold hover:underline">Peta Level ⤢</button>
                   <a href="https://www.tradingview.com/chart/?symbol=IDX:${encodeURIComponent(item.ticker)}" target="_blank" rel="noopener noreferrer" class="text-slate-300 hover:text-[#D4AF6A] hover:underline">TradingView ↗</a>
                 </div>
               </div>
