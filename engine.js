@@ -732,26 +732,25 @@
     if (!tk || !Array.isArray(newsPool) || newsPool.length === 0) return null;
 
     const tickerRegex = new RegExp(`\\b${tk}\\b`);
-    const matched = newsPool.find(n => {
-      const text = `${n.title || n.judul || ""} ${n.desc || n.ringkasan || ""}`;
-      if (tickerRegex.test(text)) return true;
-      if (Array.isArray(n.insiderInfo?.tickers) && n.insiderInfo.tickers.includes(tk)) return true;
-      return false;
-    });
+    const matched =
+      newsPool.find(n => tickerRegex.test(String(n.title || n.judul || ""))) ||
+      newsPool.find(n => Array.isArray(n.insiderInfo?.tickers) && n.insiderInfo.tickers.includes(tk)) ||
+      newsPool.find(n => tickerRegex.test(String(n.desc || n.ringkasan || "")));
 
     if (!matched) return null;
     const judul = matched.title || matched.judul || "";
     const sumber = matched.sumber || "Berita Pasar";
+    const rawImg = matched.image || matched.gambar || "";
     return {
       judul,
       sumber,
       waktu: matched.waktu || "Terkini",
       link: matched.link || "",
-      gambar: matched.image || matched.gambar || buildMarketFallbackThumbnail(judul, tk),
+      gambar: rawImg && !rawImg.startsWith("data:image/svg+xml") ? rawImg : "",
       dampak: matched.dampak || "POSITIF"
     };
   }
-
+  
   // =========================================================================
   // SCORING & READINESS ENGINE MORNING FLOW (STRICT: READY + SCORE >= 80)
   // =========================================================================
@@ -1047,13 +1046,21 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
       hargaLive
     );
 
-    const prevCloseForPct = pickValidPrice(
+    const prevDailyClose = dailyCloses.length >= 2 ? dailyCloses[dailyCloses.length - 2] : 0;
+    let prevCloseForPct = pickValidPrice(
+      hasTodaySession ? iMeta.chartPreviousClose : 0,
+      hasTodaySession ? iMeta.previousClose : 0,
+      !hasTodaySession ? prevDailyClose : 0,
       iMeta.chartPreviousClose,
       iMeta.previousClose,
-      hasTodaySession && dailyCloses.length >= 2 ? dailyCloses[dailyCloses.length - 2] : 0,
+      prevDailyClose,
       fallbackClose,
       hargaLive
     );
+
+    if (!hasTodaySession && prevCloseForPct === hargaLive && prevDailyClose >= 50 && prevDailyClose !== hargaLive) {
+      prevCloseForPct = prevDailyClose;
+    }
 
     const persenLive = prevCloseForPct >= 50 && hargaLive >= 50
       ? Number((((hargaLive - prevCloseForPct) / prevCloseForPct) * 100).toFixed(2))
@@ -1079,6 +1086,7 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
     }
 
     return {
+      has_today_session: hasTodaySession,
       harga_open: hargaOpen,
       harga_live: hargaLive,
       harga_close: basePrev >= 50 ? basePrev : hargaLive,
@@ -1550,10 +1558,11 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
           continue;
         }
 
+        const bopFmt = Number(liveInfo.bop || 0) >= 0 ? `+${liveInfo.bop}` : `${liveInfo.bop}`;
         freshList.push({
           ...draftSignal,
           ...readiness,
-          alasan: `[READY • Score ${readiness.score_sinyal}/100] Harga di atas VWAP (Rp ${draftSignal.vwap.toLocaleString("id-ID")}), RVOL ${cand.rvol}x (>1), BOP +${liveInfo.bop} (>0), ATR14 ${liveInfo.atr_pct}% dengan transaksi Rp ${cand.val_miliar} M.`
+          alasan: `[READY • Score ${readiness.score_sinyal}/100] Harga di atas VWAP (Rp ${draftSignal.vwap.toLocaleString("id-ID")}), RVOL ${cand.rvol}x (>1), BOP ${bopFmt} (>0), ATR14 ${liveInfo.atr_pct}% dengan transaksi Rp ${cand.val_miliar} M.`
         });
       }
 
@@ -1611,12 +1620,25 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
           const merged = {
             ...sc,
             ticker: tk,
-            vwap: pickValidPrice(sc.vwap, patch.harga_live),
+            vwap: (liveInfo.has_today_session && liveInfo.vwap_intraday >= 50)
+              ? liveInfo.vwap_intraday
+              : pickValidPrice(sc.vwap, patch.harga_live),
+            bop: liveInfo.has_today_session ? liveInfo.bop : (sc.bop ?? liveInfo.bop),
+            ad_rising: liveInfo.ad_rising,
+            mfi: liveInfo.mfi,
+            mfi_valid: liveInfo.mfi_valid,
+            atr_pct: liveInfo.atr_pct || sc.atr_pct || 0,
             ...patch
           };
           const relatedNews = sc.berita_terkait || findRelatedNewsForTicker(tk, newsPool);
           const readiness = evaluateIntradayReadinessAndScore(merged, relatedNews);
-          return { ...merged, ...readiness };
+          const pxNow = Number(merged.harga_live || 0);
+          const vwapNow = Number(merged.vwap || 0);
+          const rvolNow = Number(merged.lonjakan_volume || 1);
+          const bopNow = Number(merged.bop || 0);
+          const bopFmt = bopNow >= 0 ? `+${bopNow}` : `${bopNow}`;
+          const alasanBaru = `[${readiness.status_ready} • Score ${readiness.score_sinyal}/100] Harga ${pxNow >= vwapNow ? "di atas" : "di bawah"} VWAP (Rp ${vwapNow.toLocaleString("id-ID")}), RVOL ${rvolNow}x (${rvolNow > 1 ? ">1" : "≤1"}), BOP ${bopFmt} (${bopNow >= 0 ? ">0" : "<0"}), ATR14 ${merged.atr_pct || 0}% dengan transaksi Rp ${merged.nilai_transaksi_miliar || 0} M.`;
+          return { ...merged, ...readiness, alasan: alasanBaru };
         });
 
         for (const item of evaluated.filter(Boolean)) {
@@ -1685,8 +1707,12 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
 
      let updatedCount = 0;
 
-      if (bpjsObj && Array.isArray(bpjsObj.daftar_sinyal) && bpjsObj.daftar_sinyal.length > 0) {
-        const refreshedSignals = await mapWithConcurrency(bpjsObj.daftar_sinyal, 2, async (sig) => {
+      const bpjsList = Array.isArray(bpjsObj?.daftar_sinyal)
+        ? bpjsObj.daftar_sinyal
+        : (bpjsObj?.daftar_sinyal && typeof bpjsObj.daftar_sinyal === "object" ? Object.values(bpjsObj.daftar_sinyal) : []);
+
+      if (bpjsList.length > 0) {
+        const refreshedSignals = await mapWithConcurrency(bpjsList, 2, async (sig) => {
           if (!sig || !sig.ticker) return sig;
           const refFallback = pickValidPrice(sig.harga_close, sig.close, sig.entry);
           const liveInfo = await fetchLiveStockData(sig.ticker, refFallback);
@@ -1698,14 +1724,19 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
             ...sig,
             ...patch,
             ...(obData || {}),
+            ad_rising: liveInfo.ad_rising,
+            mfi: liveInfo.mfi,
+            mfi_valid: liveInfo.mfi_valid,
+            bop: liveInfo.bop,
+            atr_pct: liveInfo.atr_pct || sig.atr_pct || 0,
             ...(relatedNews ? { berita_terkait: relatedNews, berita_gambar: relatedNews.gambar } : {})
           };
           const readiness = evaluateMorningReadinessAndScore(merged, relatedNews);
+          const obTag = obData ? obData.ob_label : (merged.ob_label || (readiness.status_ready === "READY" ? "READY" : "WAIT"));
+          const mfiVal = Number(merged.mfi ?? 0);
+          const alasanBaru = `[${obTag} • Score ${readiness.score_sinyal}/100] AD Line ${merged.ad_rising ? "naik" : "datar"}, MFI14 ${merged.mfi ?? "-"} (${mfiVal > 50 ? ">50" : "≤50"}), RVOL ${merged.lonjakan_volume || 1}x, ATR14 Rp ${Number(merged.atr_value || 0).toLocaleString("id-ID")} (${merged.atr_pct}%, RR ${merged.risk_reward_ratio || "-"}x).`;
           updatedCount++;
-          return {
-            ...merged,
-            ...readiness
-          };
+          return { ...merged, ...readiness, alasan: alasanBaru };
         });
 
         await fbWrite("bpjs_signals", "PATCH", {
@@ -1725,8 +1756,12 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
         }
       }
 
-      if (invObj && Array.isArray(invObj.daftar_investment) && invObj.daftar_investment.length > 0) {
-        const updatedInv = await mapWithConcurrency(invObj.daftar_investment, 3, async (inv) => {
+      const invList = Array.isArray(invObj?.daftar_investment)
+        ? invObj.daftar_investment
+        : (invObj?.daftar_investment && typeof invObj.daftar_investment === "object" ? Object.values(invObj.daftar_investment) : []);
+
+      if (invList.length > 0) {
+        const updatedInv = await mapWithConcurrency(invList, 3, async (inv) => {
           if (!inv || !inv.ticker) return null;
           const refFallback = pickValidPrice(inv.harga_close, inv.close, inv.harga_live);
           const liveInfo = await fetchLiveStockData(inv.ticker, refFallback);
@@ -1750,7 +1785,16 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
             price: safeLive,
             harga_sekarang: safeLive,
             harga_close: refFallback >= 50 ? refFallback : safeLive,
-            persen_live: liveInfo.persen_live,
+            persen_live: (!liveInfo.has_today_session && liveInfo.persen_live === 0 && Number(inv.persen_naik || 0) !== 0)
+              ? Number(inv.persen_naik)
+              : liveInfo.persen_live,
+            mfi: liveInfo.mfi,
+            mfi_valid: liveInfo.mfi_valid,
+            ad_rising: liveInfo.ad_rising,
+            bop: liveInfo.bop,
+            vwap: liveInfo.vwap_intraday || inv.vwap || 0,
+            atr_value: liveInfo.atr_value || inv.atr_value || 0,
+            atr_pct: liveInfo.atr_pct || inv.atr_pct || 0,
             live_updated_wib: liveInfo.live_updated_wib,
             ...(liveInfo.riwayat_harga ? { riwayat_harga: liveInfo.riwayat_harga } : {}),
             ...(Array.isArray(liveInfo.intraday_series) ? { intraday_series: liveInfo.intraday_series } : {})
@@ -2168,8 +2212,13 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
       let img = item.image || "";
       if (!img) img = await fetchOgImage(item.link);
       if (!img) img = await findBingNewsThumbnail(item.title);
-      if (!img) img = buildMarketFallbackThumbnail(item.title, "CATALYST");
-      return { ...item, image: img };
+      return { ...item, image: img || "" };
+    });
+    corporateNewsPool.sort((a, b) => {
+      const aRealImg = a.image && !a.image.startsWith("data:image") ? 1 : 0;
+      const bRealImg = b.image && !b.image.startsWith("data:image") ? 1 : 0;
+      if (bRealImg !== aRealImg) return bRealImg - aRealImg;
+      return (Date.parse(b.pubDate) || 0) - (Date.parse(a.pubDate) || 0);
     });
 
     const curatedNewsBase = dedupedNews.slice(0, 12);
@@ -2536,9 +2585,15 @@ Balas HANYA JSON murni:
           const staticFigures = TRUSTED_INSIDERS_FIGURES.filter(f => f.emiten_utama.includes(upperTk));
           const relatedNews = corporateNewsPool.filter(n => {
             const info = n.insiderInfo || detectInsiderMention(n.title, n.desc);
-            const hasTickerInText = info.tickers.includes(upperTk) || new RegExp(`\\b${upperTk}\\b`).test(`${n.title} ${n.desc}`);
-            const hasFigureForTicker = staticFigures.some(sf => info.figures.some(inf => inf.nama === sf.nama));
-            return hasTickerInText || hasFigureForTicker;
+            return info.tickers.includes(upperTk) || new RegExp(`\\b${upperTk}\\b`).test(`${n.title} ${n.desc}`);
+          });
+          relatedNews.sort((a, b) => {
+            const aTitle = new RegExp(`\\b${upperTk}\\b`).test(String(a.title || "")) ? 1 : 0;
+            const bTitle = new RegExp(`\\b${upperTk}\\b`).test(String(b.title || "")) ? 1 : 0;
+            if (bTitle !== aTitle) return bTitle - aTitle;
+            const aReal = a.image && !a.image.startsWith("data:image") ? 1 : 0;
+            const bReal = b.image && !b.image.startsWith("data:image") ? 1 : 0;
+            return bReal - aReal;
           });
 
           const newsFigures = [];
@@ -2573,7 +2628,8 @@ Balas HANYA JSON murni:
             bukti_berita: relatedNews[0]?.title || "",
             bukti_gambar: relatedNews[0]?.image || "",
             bukti_link: relatedNews[0]?.link || "",
-            bukti_sumber: relatedNews[0]?.sumber || "Berita Pasar"
+            bukti_sumber: relatedNews[0]?.sumber || "Berita Pasar",
+            bukti_waktu: relatedNews[0]?.waktu || ""
           };
         }
 
@@ -2769,10 +2825,14 @@ Balas HANYA JSON murni:
               : "Pantau Laporan Keuangan Terbaru"
           );
 
-          const beritaGambar = detectedInsider?.bukti_gambar || relatedNews?.gambar || corpNewsForAI[0]?.gambar || buildMarketFallbackThumbnail(tk, "CATALYST");
-          const beritaJudul = detectedInsider?.bukti_berita || relatedNews?.judul || "";
-          const beritaLink = detectedInsider?.bukti_link || relatedNews?.link || "";
-
+          const pakaiBeritaInsider = Boolean(detectedInsider?.bukti_berita);
+          const beritaJudul = pakaiBeritaInsider ? detectedInsider.bukti_berita : (relatedNews?.judul || "");
+          const beritaLink = pakaiBeritaInsider ? (detectedInsider.bukti_link || "") : (relatedNews?.link || "");
+          const beritaSumber = pakaiBeritaInsider ? (detectedInsider.bukti_sumber || "Berita Pasar") : (relatedNews?.sumber || "");
+          const beritaWaktu = pakaiBeritaInsider ? (detectedInsider.bukti_waktu || "") : (relatedNews?.waktu || "");
+          const rawBeritaGambar = pakaiBeritaInsider ? (detectedInsider.bukti_gambar || "") : (relatedNews?.gambar || "");
+          const beritaGambar = beritaJudul && rawBeritaGambar && !rawBeritaGambar.startsWith("data:image/svg+xml") ? rawBeritaGambar : "";
+          
           daftarInvestment.push({
             ticker: tk,
             tanggal_call: targetEod,
@@ -2785,7 +2845,16 @@ Balas HANYA JSON murni:
             price: safeLive,
             harga_sekarang: safeLive,
             persen_naik: base.persen_naik,
-            persen_live: liveInfo.persen_live,
+            persen_live: (!liveInfo.has_today_session && liveInfo.persen_live === 0) ? base.persen_naik : liveInfo.persen_live,
+            lonjakan_volume: base.lonjakan_volume,
+            rvol: base.lonjakan_volume,
+            mfi: liveInfo.mfi,
+            mfi_valid: liveInfo.mfi_valid,
+            ad_rising: liveInfo.ad_rising,
+            bop: liveInfo.bop,
+            vwap: liveInfo.vwap_intraday,
+            atr_value: liveInfo.atr_value,
+            atr_pct: liveInfo.atr_pct,
             nilai_transaksi_miliar: base.nilai_transaksi_miliar,
             ret_1m_pct: base.ret_1m_pct,
             ret_3m_pct: base.ret_3m_pct,
@@ -2802,6 +2871,8 @@ Balas HANYA JSON murni:
             berita_gambar: beritaGambar,
             berita_judul: beritaJudul,
             berita_link: beritaLink,
+            berita_sumber: beritaSumber,
+            berita_waktu: beritaWaktu,
             ...(relatedNews ? { berita_terkait: relatedNews } : {}),
             insider_tokoh: insiderTokoh,
             insider_kategori: insiderKategori,
