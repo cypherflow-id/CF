@@ -972,7 +972,10 @@ function daftarListener(path, cb) {
       console.error("Listener error on", path, e);
     }
   };
-  ref.on("value", fn);
+  ref.on("value", fn, (err) => {
+    console.error("Firebase read error on", path, err);
+    showToast(`Gagal baca ${path}: ${err?.message || "Cek Firebase Rules"}`, "error");
+  });
   activeListeners.push({ ref, event: "value", fn });
 }
 
@@ -1037,9 +1040,14 @@ function mulaiListenersFirebase() {
       appState.daftar_sinyal = list;
     }
 
-    appState.kandidat_20 = Array.isArray(val.kandidat_20) ? val.kandidat_20.filter(Boolean) : [];
+    const rawFunnel = val.kandidat_20 || val.funnel_tahap1;
+    appState.kandidat_20 = Array.isArray(rawFunnel)
+      ? rawFunnel.filter(Boolean)
+      : rawFunnel && typeof rawFunnel === "object"
+      ? Object.values(rawFunnel).filter(Boolean)
+      : [];
     appState.tanggal_bursa = val.tanggal_bursa || appState.tanggal_bursa;
-    appState.alasan_seleksi = val.alasan_seleksi || appState.alasan_seleksi;
+    appState.alasan_seleksi = val.alasan_seleksi || val.alasan_seleksi_ai || appState.alasan_seleksi;
 
     perbaruiTampilanSinyal();
     renderFunnel();
@@ -1139,15 +1147,24 @@ function mulaiListenersFirebase() {
   // 3b. Catalyst & Accum (/investment_signals)
   daftarListener("investment_signals", (val) => {
     if (!val || typeof val !== "object") return;
-    const st = (window.investmentState = window.investmentState || {});
+    const toArr = (x) =>
+      Array.isArray(x) ? x : x && typeof x === "object" ? Object.values(x) : [];
+
+    const st =
+      typeof investmentState !== "undefined" && investmentState && typeof investmentState === "object"
+        ? investmentState
+        : (window.investmentState = window.investmentState || {});
+    window.investmentState = st;
+
     const blocked = isObjectShockBlocked(val);
-    const list = Array.isArray(val.daftar_investment) ? val.daftar_investment : [];
+    const list = toArr(val.daftar_investment);
     st.daftar_investment = blocked ? [] : list.filter(Boolean);
-    st.katalis_berita_terdeteksi = Array.isArray(val.katalis_berita_terdeteksi)
-      ? val.katalis_berita_terdeteksi.filter(Boolean)
-      : [];
+    st.katalis_berita_terdeteksi = toArr(val.katalis_berita_terdeteksi).filter(Boolean);
     st.tanggal_bursa = val.tanggal_bursa || "-";
     st.updated_at = val.updated_at || "-";
+    st.live_price_updated_at = val.live_price_updated_at || st.updated_at;
+    st.min_score_required = Number(val.min_score_required || 70);
+    st.filter_policy = val.filter_policy || "";
     st.macro_regime = val.macro_regime || "NORMAL";
     st.macro_risk_score = val.macro_risk_score != null ? val.macro_risk_score : 3;
     st.ringkasan_strategi = val.ringkasan_strategi || "";
@@ -1162,7 +1179,8 @@ function mulaiListenersFirebase() {
     st.shock_image = val.shock_image || "";
     st.shock_time = val.shock_time || val.updated_at || "";
     st.trigger_news = val.trigger_news || val.berita_pemicu || null;
-    if (typeof window.renderInvestment === "function") window.renderInvestment();
+
+    if (typeof window.renderInvestment === "function") window.renderInvestment(st);
     syncMarketShockGuardUI();
   });
 
@@ -1270,6 +1288,9 @@ function gantiMenu(menu) {
     }
   });
 
+  if (menu === "investment" && typeof window.renderInvestment === "function") {
+    window.renderInvestment(window.investmentState);
+  }
   if (menu === "sinyal" || menu === "scalping" || menu === "investment") {
     syncMarketShockGuardUI();
   }
