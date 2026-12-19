@@ -302,9 +302,12 @@ function sinkronisasiSinyalScalpingTerkunci(incomingList) {
     return [];
   }
 
+  const wib = getWibCalendarInfo();
   let vault = loadScalpVault();
   if (!vault || !vault.items) {
-    vault = { dateKey: getWibCalendarInfo().dateKey, items: {} };
+    vault = { dateKey: wib.dateKey, items: {} };
+  } else if (vault.dateKey !== wib.dateKey && wib.isWeekday && (incomingList || []).length > 0) {
+    vault = { dateKey: wib.dateKey, items: {} };
   }
 
   const blocked = getBlockedCrossTabTickers();
@@ -332,7 +335,7 @@ function sinkronisasiSinyalScalpingTerkunci(incomingList) {
         ...incoming,
         ticker,
         status_ready: "READY",
-        score_sinyal: Number(incoming.score_sinyal || incoming.confidence || incoming.score || SCALP_MIN_SCORE),
+        score_sinyal: Number(incoming.score_sinyal || incoming.confidence || incoming.confidence_score || incoming.skor || incoming.score || SCALP_MIN_SCORE),
         harga_live: calibrated.live,
         entry: calibrated.entry,
         target_tp: calibrated.tp,
@@ -423,11 +426,12 @@ function renderScalpSparklineFallback(opts) {
 }
 
 function buatBarisWatchlistScalping(s, isLocked) {
-  const cal = kalibrasiLevelScalpTpsl(s);
-  const live = cal.live > 1 ? cal.live : Number(s.harga_live || s.harga_close || 0);
-  const entry = cal.entry > 1 ? cal.entry : Number(s.entry || live);
-  const tp = cal.tp > 1 ? cal.tp : Number(s.target_tp || 0);
-  const sl = cal.sl > 1 ? cal.sl : Number(s.cut_loss || 0);
+  const hasLocked = Number(s.entry) > 1 && Number(s.target_tp) > 1 && Number(s.cut_loss) > 1;
+  const cal = hasLocked ? null : kalibrasiLevelScalpTpsl(s);
+  const live = Number(s.harga_live || s.harga_close || (cal && cal.live) || 0);
+  const entry = hasLocked ? Number(s.entry) : (cal ? cal.entry : live);
+  const tp = hasLocked ? Number(s.target_tp) : (cal ? cal.tp : 0);
+  const sl = hasLocked ? Number(s.cut_loss) : (cal ? cal.sl : 0);
 
   const changePct = parseFloat(s.change_pct ?? s.persen_live ?? s.persen_harian ?? s.persen_naik ?? 0);
   const isUp = changePct >= 0;
@@ -435,8 +439,8 @@ function buatBarisWatchlistScalping(s, isLocked) {
   const pctSign = isUp ? "+" : "";
 
   const isExpanded = expandedScalpTickers.has(s.ticker);
-  const tpPct = cal.tpPct || (entry > 0 && tp > 0 ? (((tp - entry) / entry) * 100).toFixed(1) : "0.0");
-  const slPct = cal.slPct || (entry > 0 && sl > 0 ? (((entry - sl) / entry) * 100).toFixed(1) : "0.0");
+  const tpPct = entry > 0 && tp > 0 ? (((tp - entry) / entry) * 100).toFixed(1) : "0.0";
+  const slPct = entry > 0 && sl > 0 ? (((entry - sl) / entry) * 100).toFixed(1) : "0.0";
   const winrate = hitungWinrateScalpEstimasi(s);
   const scoreVal = Number(s.score_sinyal || s.confidence || s.score || SCALP_MIN_SCORE);
 
@@ -472,6 +476,12 @@ function buatBarisWatchlistScalping(s, isLocked) {
   const newsSource = (relNews && relNews.sumber) || "INTRADAY FLOW";
   const newsTime = (relNews && relNews.waktu) || "Terkini";
   const newsLink = s.berita_link || (relNews && relNews.link) || "#";
+  const hasRealNews = Boolean(
+    relNews &&
+    relNews.judul &&
+    /^https?:\/\//i.test(String(newsLink)) &&
+    !/INTRADAY FLOW|MORNING FLOW/i.test(String(newsSource))
+  );
 
   const chartKey = `SCALPING_${s.ticker}`;
   if (typeof window.chartPayloads !== "undefined") {
@@ -488,7 +498,7 @@ function buatBarisWatchlistScalping(s, isLocked) {
   }
 
   return `
-    <div class="watchlist-row ${isExpanded ? "is-expanded" : ""}" data-ticker="${escHtml(s.ticker)}" onclick="toggleScalpDetail('${escHtml(s.ticker)}')">
+    <div class="watchlist-row bg-[#1A1E26] border border-[#2A303C] rounded-2xl p-4 sm:p-5 hover:bg-[#222732]/85 transition cursor-pointer ${isExpanded ? "is-expanded" : ""}" data-ticker="${escHtml(s.ticker)}" onclick="toggleScalpDetail('${escHtml(s.ticker)}')">
       <div class="cf-ready-confidence-bar flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-stroke/70">
         <div class="flex items-center gap-1.5">
           <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-mono font-extrabold text-emerald-300 tracking-wide">READY</span>
@@ -582,23 +592,25 @@ function buatBarisWatchlistScalping(s, isLocked) {
         </div>
       ` : ""}
 
+      ${hasRealNews ? `
       <div class="cf-signal-news-card mt-3 pt-3 border-t border-stroke/80 flex items-center gap-3" onclick="event.stopPropagation()">
         <img src="${escapeHtmlAttr(newsImg)}" alt="${escapeHtmlAttr(s.ticker)} news" class="w-20 h-14 sm:w-24 sm:h-16 rounded-lg object-cover border border-stroke shrink-0 bg-canvas" onerror="this.onerror=null;this.src=window.buildCfNewsFallbackImg('${escapeHtmlAttr(s.ticker)}','${escapeHtmlAttr(s.ticker)}');" />
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 text-[10px] font-mono text-accent mb-0.5">
+          <div class="flex items-center gap-1.5 text-[10px] font-mono text-gold mb-0.5">
             <span class="font-bold">BERITA TERKAIT</span>
             <span class="text-gray-500">•</span>
             <span class="text-gray-400 truncate">${escHtml(newsSource)} (${escHtml(newsTime)})</span>
           </div>
           <p class="text-xs font-semibold text-gray-200 leading-snug line-clamp-2">${escHtml(newsTitle)}</p>
-          ${newsLink && newsLink !== "#" ? `<a href="${escapeHtmlAttr(newsLink)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[10px] font-mono font-bold text-emerald-400 hover:underline">Buka Berita →</a>` : ""}
+          <a href="${escapeHtmlAttr(newsLink)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[10px] font-mono font-bold text-emerald-400 hover:underline">Buka Berita →</a>
         </div>
       </div>
+      ` : ""}
     </div>
   `;
 }
 
-function renderRekomendasiScalping(state, isLocked) {
+function renderRekomendasiScalping(state, isLocked, syncedList) {
   const box = document.getElementById("box-rekomendasi-scalp");
   if (!box) return;
 
@@ -608,7 +620,7 @@ function renderRekomendasiScalping(state, isLocked) {
     return;
   }
 
-  let allSignals = sinkronisasiSinyalScalpingTerkunci(extractIncomingScalpSignals(state));
+  let allSignals = Array.isArray(syncedList) ? syncedList.slice() : sinkronisasiSinyalScalpingTerkunci(extractIncomingScalpSignals(state));
   const priceLimit = Number(window.maxHargaFilter || 0);
   if (priceLimit > 0) {
     allSignals = allSignals.filter((s) => Number(s.harga_live || s.harga_close || 0) <= priceLimit);
@@ -633,9 +645,8 @@ function renderRekomendasiScalping(state, isLocked) {
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         ${picks.map((p) => {
-          const cal = kalibrasiLevelScalpTpsl(p);
-          const live = cal.live;
-          const tp = cal.tp;
+          const live = Number(p.harga_live || p.harga_close || 0);
+          const tp = Number(p.target_tp || 0);
           const pct = parseFloat(p.change_pct ?? p.persen_live ?? p.persen_harian ?? 0);
           const winrate = hitungWinrateScalpEstimasi(p);
           return `
@@ -669,6 +680,7 @@ function renderScalping(state) {
   const sessionBadge = document.getElementById("scalp-session-badge");
 
   if (isIntradayShockBlocked()) {
+    container.innerHTML = "";
     clearScalpVault();
     if (badgeLive) {
       badgeLive.textContent = "DIBLOKIR (SHOCK GUARD)";
@@ -699,19 +711,28 @@ function renderScalping(state) {
   }
 
   const isLocked = typeof hasFullProAccess === "function" ? !hasFullProAccess() : false;
-  renderRekomendasiScalping(activeState, isLocked);
+  const syncedAll = sinkronisasiSinyalScalpingTerkunci(extractIncomingScalpSignals(activeState));
+  renderRekomendasiScalping(activeState, isLocked, syncedAll);
 
-  let signals = sinkronisasiSinyalScalpingTerkunci(extractIncomingScalpSignals(activeState));
+  let signals = syncedAll.slice();
 
   const priceLimit = Number(window.maxHargaFilter || 0);
   if (priceLimit > 0) {
     signals = signals.filter((s) => Number(s.harga_live || s.harga_close || 0) <= priceLimit);
   }
 
-  if (currentScalpFilter === "FREQ") {
-    signals = signals.filter((s) => Number(s.freq_spike ?? s.lonjakan_frekuensi ?? s.lonjakan_5m ?? 1) >= 1.5 || String(s.sinyal_tag || "").toUpperCase().includes("FREQ"));
-  } else if (currentScalpFilter === "VWAP") {
-    signals = signals.filter((s) => s.above_vwap !== false || String(s.sinyal_tag || "").toUpperCase().includes("VWAP"));
+  const minValEl = document.getElementById("filter-scalp-min-val");
+  const minValM = minValEl ? Number(minValEl.value || 0) : 0;
+  if (minValM > 0) {
+    signals = signals.filter((s) => Number(s.nilai_transaksi_miliar || 0) >= minValM);
+  }
+
+  const statusEl = document.getElementById("filter-scalp-status");
+  const statusVal = statusEl ? String(statusEl.value || "ALL").toUpperCase() : "ALL";
+  if (statusVal === "HOT BREAKOUT") {
+    signals = signals.filter((s) => Number(s.score_sinyal || 0) >= 88);
+  } else if (statusVal === "SCALP READY") {
+    signals = signals.filter((s) => Number(s.score_sinyal || 0) >= SCALP_MIN_SCORE && Number(s.score_sinyal || 0) < 88);
   }
 
   setTextSafe("count-reguler-scalp", `${signals.length} emiten`);
