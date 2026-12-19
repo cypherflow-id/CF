@@ -11,14 +11,14 @@
   <meta property="og:site_name" content="CypherFlow — STAR GROUP" />
   <meta property="og:url" content="https://cypherflow-id.github.io/" />
   <meta property="og:title" content="CypherFlow — STAR GROUP | IDX Smart Stock Screener" />
-  <meta property="og:description" content="Pemantau aliran dana bursa IDX, Intraday Momentum, dan Radar Katalis Korporasi (READY • Confidence ≥ 80)." />
+  <meta property="og:description" content="Pemantau aliran dana bursa IDX, Intraday Momentum." />
   <meta property="og:image" content="https://cypherflow-id.github.io/1796396306465.jpg" />
   <meta property="og:image:secure_url" content="https://cypherflow-id.github.io/1796396306465.jpg" />
   <meta property="og:image:type" content="image/jpeg" />
   <meta property="og:image:alt" content="CypherFlow — STAR GROUP Logo" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="CypherFlow — STAR GROUP | IDX Smart Stock Screener" />
-  <meta name="twitter:description" content="Pemantau aliran dana bursa IDX, Intraday Momentum, dan Radar Katalis Korporasi (READY • Confidence ≥ 80)." />
+  <meta name="twitter:description" content="Pemantau aliran dana bursa IDX, Intraday Momentum." />
   <meta name="twitter:image" content="https://cypherflow-id.github.io/1796396306465.jpg" />
 
   <!-- Critical Inline CSS (Liquid Glass Splash Intro + Unified Obsidian Dark, STAR GROUP Gold, High-Score READY Badges & News Thumbnails) -->
@@ -986,7 +986,7 @@
                 sumber_data: sumberData,
                 score_sinyal: sc,
                 status_ready: readyFlag && sc >= MIN_SCORE ? 'READY' : 'WAIT',
-                probabilitas_label: 'READY • CONFIDENCE ' + sc + '/100'
+                probabilitas_label: 'READY'
               });
                 if (out.ticker) window.__cfSignalMetaByTicker[String(out.ticker).toUpperCase()] = out;
                 return out;
@@ -1027,7 +1027,7 @@
                   score_sinyal: sc,
                   status_ready: px > 1 && readyFlag && sc >= MIN_SCORE ? 'READY' : 'WAIT',
                   sinyal: sc >= 88 ? 'HOT BREAKOUT' : 'SCALP READY',
-                  probabilitas_label: 'READY • CONFIDENCE ' + sc + '/100'
+                  probabilitas_label: 'READY'
                 });
                 if (out.ticker) window.__cfSignalMetaByTicker[String(out.ticker).toUpperCase()] = out;
                 return out;
@@ -1067,7 +1067,7 @@
                 var out = Object.assign({}, inv, {
                   score_sinyal: sc,
                   skor_multibagger: sc,
-                  probabilitas_label: inv.probabilitas_label || ('CONFIDENCE ' + sc + '/100')
+                  probabilitas_label: inv.probabilitas_label || 'READY'
                 });
                 if (out.ticker) window.__cfSignalMetaByTicker[String(out.ticker).toUpperCase()] = out;
                 return out;
@@ -1325,16 +1325,16 @@
       <div class="flex items-center justify-between border-b border-[#2A303C] pb-3.5">
         <div>
           <span class="px-2.5 py-0.5 rounded-md bg-[#D4AF6A]/15 border border-[#D4AF6A]/35 text-[10px] font-mono font-bold text-[#D4AF6A] uppercase">PANDUAN FUNGSI MENU & ISTILAH</span>
-          <h3 class="text-base sm:text-lg font-extrabold text-white mt-1">Fungsi Setiap Tab & Filter Ketat READY • Confidence ≥ 80</h3>
+          <h3 class="text-base sm:text-lg font-extrabold text-white mt-1">Fungsi Setiap Tab & Filter Ketat READY</h3>
         </div>
         <button type="button" onclick="tutupModalKamus()" class="w-8 h-8 rounded-xl bg-[#222732] hover:bg-[#2A303C] border border-[#2A303C] text-slate-200 font-bold">✕</button>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-relaxed">
         <div class="bg-[#12151A] border border-[#2A303C] rounded-2xl p-3.5 space-y-1.5">
-          <span class="font-bold text-[#D4AF6A] block">1. Filter Probabilitas Tinggi (READY + Confidence ≥ 80)</span>
+          <span class="font-bold text-[#D4AF6A] block">1. Filter Probabilitas Tinggi (READY)</span>
           <p class="text-slate-300">
-            Sistem hanya meloloskan sinyal yang berstatus <strong class="text-emerald-400">READY</strong> (harga masih di dalam zona aman, belum <em>gap up</em> berlebihan, & di atas VWAP) serta memiliki <strong class="text-[#D4AF6A]">Skor ≥ 80/100</strong> untuk menekan sinyal palsu.
+            Sistem hanya meloloskan sinyal yang berstatus <strong class="text-emerald-400">READY</strong> (harga masih di dalam zona aman, belum <em>gap up</em> berlebihan, & di atas VWAP) untuk menekan sinyal palsu.
           </p>
         </div>
 
@@ -1424,7 +1424,7 @@
             </div>
             <div class="min-w-0">
               <span class="text-xs font-extrabold text-white block">Panduan & Kamus Istilah</span>
-              <span class="text-[11px] text-slate-400 block truncate">Arti READY • Confidence ≥ 80, Shock Guard, Resistance & ATR</span>
+              <span class="text-[11px] text-slate-400 block truncate">Arti READY, Shock Guard, Resistance & ATR</span>
             </div>
           </div>
           <span class="text-slate-400 text-xs font-bold shrink-0">›</span>
@@ -1746,7 +1746,7 @@
           </div>
           <span id="role-badge" class="hidden lg:inline-flex items-center gap-1.5 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/35 ml-1 shrink-0">
             <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            READY • CONFIDENCE ≥ 80
+            READY
           </span>
         </div>
 
@@ -1780,7 +1780,7 @@
       <!-- DESKTOP-ONLY MODE SWITCHER -->
       <section class="hidden md:block exec-card rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pilih Mode Pemindaian Saham (Filter Ketat: READY + Confidence ≥ 80):</span>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pilih Mode Pemindaian Saham:</span>
           <span id="desktop-guard-status-pill" class="text-[11px] font-mono text-emerald-400 font-bold">HIGH PROBABILITY CONFLUENCE</span>
         </div>
 
@@ -1788,9 +1788,9 @@
           <button type="button" onclick="gantiMenu('sinyal')" id="nav-sinyal" class="nav-tab flex flex-col items-start text-left border-l-4 border-[#D4AF6A] bg-[#222732] text-[#D4AF6A] p-3 rounded-xl border border-[#2A303C] transition">
             <div class="w-full flex items-center justify-between gap-2">
               <span class="tab-title text-sm font-extrabold">1. Morning Flow</span>
-              <span id="nav-badge-morning" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">READY • ≥80</span>
+              <span id="nav-badge-morning" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-400/35">READY</span>
             </div>
-            <span class="text-[11px] text-slate-300 mt-1 leading-snug">Hanya sinyal pagi berstatus READY dengan skor ≥ 80/100 (08:55–09:30).</span>
+            <span class="text-[11px] text-slate-300 mt-1 leading-snug">Hanya sinyal pagi berstatus READY (08:55–09:30).</span>
           </button>
 
           <button type="button" onclick="gantiMenu('scalping')" id="nav-scalping" class="nav-tab flex flex-col items-start text-left border-l-4 border-transparent text-slate-300 hover:text-white hover:bg-[#222732]/70 p-3 rounded-xl border border-[#2A303C] transition">
@@ -1799,9 +1799,9 @@
                 <span id="scalp-nav-dot" class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
                 2. Intraday Momentum
               </span>
-              <span id="badge-scalp" class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-[10px] font-mono font-bold text-emerald-300 border border-emerald-400/30">READY • ≥80</span>
+              <span id="badge-scalp" class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-[10px] font-mono font-bold text-emerald-300 border border-emerald-400/30">READY</span>
             </div>
-            <span class="text-[11px] text-slate-400 mt-1 leading-snug">Saham intraday aktif di atas VWAP berstatus READY & skor ≥ 80/100.</span>
+            <span class="text-[11px] text-slate-400 mt-1 leading-snug">Saham intraday aktif di atas VWAP berstatus READY</span>
           </button>
 
           <button type="button" onclick="gantiMenu('investment')" id="nav-investment" class="nav-tab flex flex-col items-start text-left border-l-4 border-transparent text-slate-300 hover:text-white hover:bg-[#222732]/70 p-3 rounded-xl border border-[#2A303C] transition">
@@ -1809,7 +1809,7 @@
               <span class="tab-title text-sm font-extrabold">3. Catalyst & Accum</span>
               <span id="badge-investment" class="px-2 py-0.5 rounded-md bg-[#12151A] text-[10px] font-mono font-bold text-slate-300 border border-[#2A303C]">0</span>
             </div>
-            <span class="text-[11px] text-slate-400 mt-1 leading-snug">Katalis korporasi & insider READY zona akumulasi dengan skor ≥ 80/100.</span>
+            <span class="text-[11px] text-slate-400 mt-1 leading-snug">Katalis korporasi & insider READY zona akumulasi</span>
           </button>
         </div>
 
@@ -1846,18 +1846,15 @@
             <div>
               <div class="flex items-center gap-2 flex-wrap">
                 <h2 class="text-base sm:text-lg font-extrabold text-white tracking-tight">Morning Flow — Radar Pembukaan Bursa</h2>
-                <span id="morning-mode-status-pill" class="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-mono font-extrabold text-emerald-300">
-                  HANYA READY • CONFIDENCE ≥ 80
-                </span>
+                <span id="morning-mode-status-pill" style="display:none !important" class="hidden px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-mono font-extrabold text-emerald-300"></span>
               </div>
-              <p class="text-xs text-slate-400 mt-1">Hanya meloloskan sinyal berstatus READY dengan skor ≥ 80/100 (lonjakan permintaan pagi & dominasi pembeli 08:55 – 09:30 WIB)</p>
             </div>
-            <span id="label-aktif-harga-bpjs" class="self-start sm:self-center px-3 py-1 rounded-xl bg-[#D4AF6A]/15 border border-[#D4AF6A]/35 text-[11px] font-mono font-bold text-[#D4AF6A] shrink-0">
+            <span id="label-aktif-harga-bpjs" class="hidden self-start sm:self-center px-3 py-1 rounded-xl bg-[#D4AF6A]/15 border border-[#D4AF6A]/35 text-[11px] font-mono font-bold text-[#D4AF6A] shrink-0">
               Filter: Semua Harga
             </span>
           </div>
 
-          <div id="morning-filter-controls" class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+          <div id="morning-filter-controls" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
             <div class="lg:col-span-7 flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
               <span class="text-[11px] font-bold text-slate-400 shrink-0">Harga:</span>
               <button type="button" data-price-btn="0" onclick="setFilterHarga(0)"
@@ -1906,7 +1903,7 @@
             <div class="bg-[#12151A] border border-[#2A303C] rounded-xl p-3">
               <div class="flex items-center justify-between gap-1">
                 <span class="text-[11px] sm:text-xs font-bold text-slate-300 truncate">Sinyal READY</span>
-                <span id="stat-valid-sub" class="hidden sm:inline text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold">CONFIDENCE ≥ 80</span>
+                <span id="stat-valid-sub" class="hidden sm:inline text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold">EMITEN READY</span>
               </div>
               <span id="stat-valid" class="text-xl sm:text-2xl font-mono font-extrabold text-[#D4AF6A] tabular-nums block mt-1">0</span>
             </div>
@@ -1939,7 +1936,7 @@
         <section id="morning-signals-section" class="space-y-3">
           <div class="flex items-center justify-between px-1">
             <div>
-              <h3 class="text-base sm:text-lg font-extrabold text-white tracking-tight">Daftar Saham READY)</h3>
+              <h3 class="text-base sm:text-lg font-extrabold text-white tracking-tight">Daftar Saham READY</h3>
               <p class="text-xs text-slate-400">Ketuk baris emiten untuk detail volume, atau tekan tombol Chart untuk peta level harga</p>
             </div>
             <span id="count-reguler-bpjs" class="px-3 py-1 rounded-full bg-[#1A1E26] border border-[#2A303C] text-xs font-mono font-bold text-slate-200">0 emiten</span>
@@ -1961,7 +1958,7 @@
           </div>
 
           <div class="exec-card rounded-2xl p-4 sm:p-5 space-y-2 text-xs">
-            <span class="font-extrabold text-white uppercase tracking-wide block">Filter Probabilitas Tinggi (READY + Confidence ≥ 80)</span>
+            <span class="font-extrabold text-white uppercase tracking-wide block">Filter Probabilitas Tinggi (READY)</span>
             <p class="text-slate-300 leading-relaxed">• <strong class="text-white">Syarat READY:</strong> Harga pembukaan berada di dalam zona beli aman (tidak *gap up* berlebihan), volume relatif tinggi, dan didukung aliran dana pembeli.</p>
             <p class="text-slate-300 leading-relaxed">• <strong class="text-white">Auto-Log Evaluasi:</strong> Emiten yang menyentuh <strong class="text-emerald-400">Resistance Terdekat</strong> atau <strong class="text-rose-400">Batas Risiko ATR</strong> otomatis dicatat ke <button type="button" onclick="gantiMenu('history')" class="text-[#D4AF6A] font-bold underline">Log Performa</button>.</p>
           </div>
@@ -2150,7 +2147,7 @@
       <div id="view-funnel" class="hidden space-y-4">
         <div class="exec-card rounded-2xl p-4 sm:p-5 space-y-2">
           <div class="flex items-center justify-between">
-            <h2 class="text-base sm:text-lg font-extrabold text-white">Metodologi Penyaringan Kuantitatif (15 → 5 → READY ≥ 80)</h2>
+            <h2 class="text-base sm:text-lg font-extrabold text-white">Metodologi Penyaringan Kuantitatif (15 → 5 → READY)</h2>
             <span class="text-[10px] font-mono px-2.5 py-0.5 rounded-lg bg-[#D4AF6A]/15 text-[#D4AF6A] border border-[#D4AF6A]/35 font-bold">QUANTITATIVE FILTER</span>
           </div>
           <p id="ai-funnel-reason" class="text-xs text-slate-300 leading-relaxed bg-[#12151A] p-3.5 rounded-xl border border-[#2A303C]">
@@ -2161,7 +2158,7 @@
         <div class="bg-[#1A1E26] border border-[#2A303C] rounded-2xl overflow-hidden shadow-lg">
           <div class="p-4 sm:p-5 border-b border-[#2A303C]">
             <h3 class="text-sm font-bold text-white">15 Saham Likuid Hasil Penyaringan Pasar</h3>
-            <p class="text-[11px] text-slate-400">Daftar emiten likuid sebelum penyaringan ketat READY + Confidence ≥ 80</p>
+            <p class="text-[11px] text-slate-400"></p>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs text-slate-200">
@@ -2580,10 +2577,10 @@
     };
   </script>
  <!-- Application Scripts -->
-<script src="./app.js?v=20261219_v24" onerror="window.__scriptLoadErrors.push('app.js')"></script>
-<script src="./bpjs.js?v=20261219_v24" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
-<script src="./scalping.js?v=20261219_v24" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
-<script src="./investment.js?v=20261219_v24" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
+<script src="./app.js?v=20261219_v25" onerror="window.__scriptLoadErrors.push('app.js')"></script>
+<script src="./bpjs.js?v=20261219_v25" onerror="window.__scriptLoadErrors.push('bpjs.js')"></script>
+<script src="./scalping.js?v=20261219_v25" onerror="window.__scriptLoadErrors.push('scalping.js')"></script>
+<script src="./investment.js?v=20261219_v25" onerror="window.__scriptLoadErrors.push('investment.js')"></script>
 
   <!-- Post-Module Market Shock Guard Enforcer (Guarantees Morning & Intraday Cards Obey Firebase Block Status) -->
   <script>
@@ -2698,15 +2695,8 @@
             }
 
             row.dataset.cfEnhanced = '1';
-          var isAsli = String(meta.sumber_data || '').toLowerCase() === 'asli';
-          var sumberBadge = isAsli
-            ? '<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-mono font-bold text-emerald-300">OB ASLI</span>'
-            : '<span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-[10px] font-mono font-bold text-amber-300">EST. DATA</span>';
           var bar = document.createElement('div');
-          bar.className = 'cf-ready-badge-bar';
-          bar.innerHTML =
-            '<span class="cf-ready-pill"><span class="cf-ready-dot"></span>READY</span>' +
-            sumberBadge;
+       bar.className = 'cf-ready-badge-bar';
 
             var relNews = meta.berita_terkait || (meta.berita_judul ? {
               judul: meta.berita_judul,
@@ -2738,7 +2728,7 @@
               bar.appendChild(newsLink);
             }
 
-            row.appendChild(bar);
+            if (bar.children.length > 0) row.appendChild(bar);
           });
         });
       }
@@ -2807,9 +2797,6 @@
   <script>
     (function () {
       var MENU_TITLES = {
-        sinyal: '1. Morning Flow (READY • ≥80)',
-        scalping: '2. Intraday Momentum (READY • ≥80)',
-        investment: '3. Catalyst & Accum (READY • ≥80)',
         history: 'Log Performa & Riwayat Filter',
         berita: 'Berita Bergambar & Makro Global',
         funnel: 'Transparansi Filter Kuantitatif',
