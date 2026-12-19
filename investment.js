@@ -9,7 +9,7 @@
 
 (function () {
   const INV_VAULT_STORAGE_KEY = "cypherflow_locked_investment_v2";
-  const INV_MIN_SCORE = 70;
+  const INV_MIN_SCORE = 80;
   let currentInvFilter = "ALL";
   const expandedInvTickers = new Set();
 
@@ -352,7 +352,7 @@
     if (livePx < 1) return false;
 
     const statusRaw = String(item.status_ready || item.status || "READY").toUpperCase();
-    const blockedStates = ["HOLD", "BLOCKED", "OVEREXTENDED", "SKIP", "AVOID", "BATAL", "REJECT", "REJECTED", "INVALID", "INVALIDATED"];
+    const blockedStates = ["WAIT", "HOLD", "BLOCKED", "OVEREXTENDED", "SKIP", "AVOID", "BATAL", "REJECT", "REJECTED", "INVALID", "INVALIDATED"];
     // Tambahkan kembali "WAIT" ke daftar di atas jika tidak mau saham berstatus WAIT ikut tampil
     if (blockedStates.includes(statusRaw)) {
       return false;
@@ -491,7 +491,7 @@
           berita_link: resolvedNewsLink,
           berita_sumber: resolvedNewsSumber,
           berita_waktu: resolvedNewsWaktu,
-          locked_date: todayKey,
+          locked_date: incomingDate,
           status_swing: cal.live >= cal.tp ? "TP_HIT" : cal.live <= cal.sl ? "INVALIDATED" : "ACCUMULATING",
           is_cached_vault: false
         };
@@ -539,7 +539,7 @@
           berita_link: resolvedNewsJudul ? resolvedNewsLink : (existing.berita_link || ""),
           berita_sumber: resolvedNewsJudul ? resolvedNewsSumber : (existing.berita_sumber || ""),
           berita_waktu: resolvedNewsJudul ? resolvedNewsWaktu : (existing.berita_waktu || ""),
-          locked_date: existing.locked_date || todayKey,
+          locked_date: existing.locked_date || incomingDate,
           status_swing: statusSwing,
           is_cached_vault: false
         };
@@ -574,8 +574,9 @@
     saveInvVault(vault);
 
     // Tampil HANYA yang masih ACCUMULATING (TP_HIT & INVALIDATED langsung hilang) dan tidak bentrok Morning
+    const blockedMorning = getBlockedMorningTickersInv();
     const hasil = Object.values(vault.items)
-      .filter((item) => item && item.harga_live >= 1 && item.status_swing === "ACCUMULATING")
+      .filter((item) => item && item.harga_live >= 1 && item.status_swing === "ACCUMULATING" && !blockedMorning.has(item.ticker))
       .sort((a, b) => getInvNumericScore(b) - getInvNumericScore(a));
 
     window.__cfSignalMetaByTicker = window.__cfSignalMetaByTicker || {};
@@ -716,6 +717,7 @@
 
     return `
       <div class="watchlist-row ${isExpanded ? "is-expanded" : ""}" data-ticker="${escapeHtmlAttrInv(item.ticker)}" onclick="toggleInvDetail('${escapeHtmlAttrInv(item.ticker)}')">
+        <div class="flex items-center justify-between gap-2 mb-2">
           <div class="flex items-center gap-1.5">
             <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-mono font-extrabold text-emerald-300 tracking-wide">${escHtmlInv(statusReadyLabel)}</span>
             <span class="px-2 py-0.5 rounded-md bg-accent/15 border border-accent/40 text-[10px] font-mono font-extrabold text-accent">CONFIDENCE ${skorMultibagger}/100</span>
@@ -809,7 +811,7 @@
                   <span class="font-mono text-[10px] font-bold uppercase tracking-wider text-[#D4AF6A]">Katalis &amp; Tesis Akumulasi</span>
                   <span class="font-mono text-[10px] text-slate-400">Horizon: ${escHtmlInv(horizon)}</span>
                 </div>
-                <p>${escHtmlInv(item.katalis_korporasi || "Terdeteksi pola akumulasi institusi bertahap didukung oleh katalis aksi korporasi dan perbaikan fundamental.")}</p>
+                <p>${escHtmlInv(katalisBersih || "Terdeteksi pola akumulasi institusi bertahap didukung oleh katalis aksi korporasi dan perbaikan fundamental.")}</p>
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
@@ -834,8 +836,9 @@
               ${newsSource ? `<span class="text-gray-500">•</span><span class="text-gray-400 truncate">${escHtmlInv(newsSource)}${newsTime ? ` (${escHtmlInv(newsTime)})` : ""}</span>` : ""}
             </div>
             <p class="text-xs font-semibold text-gray-200 leading-snug line-clamp-2">${escHtmlInv(newsTitle)}</p>
-            ${newsLink && newsLink !== "#" ? `<a href="${escapeHtmlAttrInv(newsLink)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[10px] font-mono font-bold text-emerald-400 hover:underline">Buka Berita →</a>` : ""}
-          </div>
+            ${newsLink && /^https?:\/\//i.test(newsLink) ? `<a href="${escapeHtmlAttrInv(newsLink)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[10px] font-mono font-bold text-emerald-400 hover:underline">Buka Berita →</a>` : ""}
+          ` : ""}
+      </div>
     `;
   }
 
