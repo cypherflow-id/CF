@@ -530,7 +530,7 @@
       } else {
         statValid.textContent = String(readyList.length);
         statValid.className = "text-xl sm:text-2xl font-mono font-extrabold text-[#D4AF6A] tabular-nums block mt-1";
-        setTextSafe("stat-valid-sub", "CONFIDENCE ≥ 80");
+        setTextSafe("stat-valid-sub", "EMITEN READY");
       }
     }
 
@@ -581,14 +581,13 @@
     const teks = [
       `CypherFlow — STAR GROUP (Morning Flow Screener)`,
       `Terdeteksi: ${tanggalCall} (${jamCall})`,
-      `Emiten: ${item.ticker} (READY • ${displaySinyal} • Confidence ${ev.skor}/100 • ${displayStatusLive})`,
+      `Emiten: ${item.ticker} (READY • ${displaySinyal} • ${displayStatusLive})`,
       `Indikator Flow: AD Line ${item.ad_rising ? "Naik" : "Datar"} • MFI14 ${item.mfi > 0 ? item.mfi : "-"} • RVOL ${item.rvol}x`,
-      `Status Order Book: ${item.has_live_ob ? `Terkonfirmasi (Skor OB ${item.skor_ob || ev.skor}/100)` : "Radar Pre-Open (Menunggu 08:55 WIB)"}`,
+      `Status Order Book: ${item.has_live_ob ? "Terkonfirmasi" : "Radar Pre-Open (Menunggu 08:55 WIB)"}`,
       openLine,
       `Area Pantau 09:00: ${fmtIdr(item.max_beli_pagi)}`,
       `Resistance Terdekat (+${tpPct}%): ${fmtIdr(item.target_tp)}`,
       `Batas Risiko ATR (${slPct}%): ${fmtIdr(item.cut_loss)}`,
-      `Catatan Analitis: ${item.alasan || "-"}`,
       `Disclaimer: CypherFlow adalah alat penyaring data pasar (stock screener) independen, bukan penasihat investasi berizin OJK.`
     ].join("\n");
 
@@ -614,15 +613,14 @@
       .filter((s) => evaluasiKelayakanBPJS(s).layak);
 
     if (validList.length === 0) {
-      notifySafe("Belum ada sinyal Morning Flow READY (Confidence ≥ 80) untuk disalin.", "err");
+      notifySafe("Belum ada sinyal Morning Flow READY untuk disalin.", "err");
       return;
     }
 
-    const header = `MORNING FLOW READY (CONFIDENCE ≥ 80) — CypherFlow | STAR GROUP (${(appObj && appObj.tanggal_bursa) || "-"})\n\n`;
+    const header = `MORNING FLOW READY — CypherFlow | STAR GROUP (${(appObj && appObj.tanggal_bursa) || "-"})\n\n`;
     const body = validList
       .map((i) => {
-        const ev = evaluasiKelayakanBPJS(i);
-        return `${i.ticker} [READY • ${ev.skor}/100] | Pantau: ${i.max_beli_pagi} | Res: ${i.target_tp} | Risiko: ${i.cut_loss} | Dom Top 3: ${i.dominasi_top3 || 0}%`;
+        return `${i.ticker} [READY] | Pantau: ${i.max_beli_pagi} | Res: ${i.target_tp} | Risiko: ${i.cut_loss} | Dom Top 3: ${i.dominasi_top3 || 0}%`;
       })
       .join("\n");
 
@@ -692,7 +690,7 @@
       ? "✓ UJI RESISTANCE"
       : isHitSl
       ? "✕ BATAS RISIKO"
-      : `⚡ READY • ${ev.skor}/100`;
+      : "⚡ READY";
 
     const namaEmiten = item.nama_perusahaan || item.status_bandar || "Emiten Likuid BEI";
     const tanggalCall = item.tanggal_call || (appObj && appObj.tanggal_bursa) || "-";
@@ -716,7 +714,7 @@
 
     let gapBadgeClass = "bg-[#222732] text-slate-300 border-[#2A303C]";
     let gapBadgeText = "SIAP PEMBUKAAN 09:00";
-    let gapDescText = "Terverifikasi READY (Confidence ≥ 80) menjelang sesi pembukaan bursa.";
+    let gapDescText = "Terverifikasi READY menjelang sesi pembukaan bursa.";
 
     if (isHitTp || isHitSl || openPx > 0 || livePx !== closePrev) {
       const gapPctVal = Number(item.selisih_gap_persen || 0);
@@ -832,8 +830,6 @@
         <div class="${isOpenDetail ? "px-4 sm:px-5 pb-4 pt-2 border-t border-[#2A303C] bg-[#12151A]/75 space-y-3 animate-card" : "hidden"}">
           <div class="flex items-center justify-between gap-2 flex-wrap text-[11px] font-mono">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-bold">READY • ${ev.skor}/100</span>
-              <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-200">${wrText}</span>
               <span class="px-2 py-0.5 rounded-full ${item.ad_rising ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300" : "bg-[#222732] border-[#2A303C] text-slate-300"} border">AD Line: ${item.ad_rising ? "Naik ▲" : "Netral"}</span>
               <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-200">MFI14: ${item.mfi > 0 ? item.mfi : "-"}</span>
               <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">RVOL: ${item.rvol}x${item.atr_pct > 0 ? ` • ATR ${item.atr_pct}%` : ""}</span>
@@ -875,11 +871,11 @@
                     ? "bg-amber-500/15 text-amber-300 border-amber-400/40"
                     : "bg-emerald-500/15 text-emerald-300 border-emerald-400/40"
                 }">
-                  ${item.has_live_ob ? `${escHtml(item.ob_label || "TERVERIFIKASI OB")} • ${item.skor_ob || ev.skor}/100` : "MENUNGGU OB 08:55"}
+                  ${item.has_live_ob ? escHtml(item.ob_label || "TERVERIFIKASI OB") : "MENUNGGU OB 08:55"}
                 </span>
               </div>
               ${item.has_live_ob ? `
-                <div class="grid grid-cols-3 gap-2 text-center font-mono">
+                <div class="grid grid-cols-2 gap-2 text-center font-mono">
                   <div class="bg-[#12151A] border border-[#2A303C] rounded-lg p-2">
                     <span class="text-[9px] text-slate-400 block">Bid / Offer</span>
                     <strong class="text-xs text-emerald-300">${item.ob_ratio > 0 ? item.ob_ratio.toFixed(2) + "x" : "Positif"}</strong>
@@ -891,10 +887,6 @@
                         ? `${fmtNum(item.ob_bid_lot)} vs ${fmtNum(item.ob_offer_lot)}${item.ob_haka_pct > 0 ? ` (${item.ob_haka_pct}%)` : ""}`
                         : `HAKA ${item.ob_haka_pct}%`
                     }</strong>
-                  </div>
-                  <div class="bg-[#12151A] border border-[#2A303C] rounded-lg p-2">
-                    <span class="text-[9px] text-slate-400 block">Skor OB / Final</span>
-                    <strong class="text-xs text-[#D4AF6A]">${item.skor_ob > 0 ? item.skor_ob : (item.skor_final > 0 ? item.skor_final : ev.skor)}/100</strong>
                   </div>
                 </div>
                 ${item.ob_note || item.ob_updated_at ? `
@@ -909,18 +901,12 @@
                 </p>
               `}
             </div>
-            
-            <div class="bg-[#1A1E26] border border-[#2A303C] px-3.5 py-3 rounded-xl">
-              <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold block mb-0.5">Catatan Aliran Dana &amp; Teknikal</span>
-              <p class="text-xs text-slate-200 leading-relaxed">${escHtml(item.alasan || "Dominasi pembeli terukur di atas rata-rata likuiditas harian.")}</p>
-            </div>
-
+         
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
               <button type="button" onclick="salinPlanEmiten('${escAttr(item.ticker)}')" class="bg-[#D4AF6A] hover:bg-[#E2C285] text-[#12151A] font-extrabold px-4 py-1.5 rounded-full transition active:scale-95">
                 Salin Data ${escHtml(item.ticker)}
               </button>
               <div class="flex items-center gap-3 font-mono text-[11px]">
-                <button type="button" onclick="bukaModalChart('${escAttr(item.ticker)}', 'BPJS')" class="text-[#D4AF6A] font-bold hover:underline">Peta Level ⤢</button>
                 <a href="https://www.tradingview.com/chart/?symbol=IDX:${encodeURIComponent(item.ticker)}" target="_blank" rel="noopener noreferrer" class="text-slate-300 hover:text-[#D4AF6A] hover:underline">TradingView ↗</a>
               </div>
             </div>
@@ -960,7 +946,6 @@
       <div class="flex items-end justify-between px-1 mb-2.5">
         <div>
           <h2 class="text-base sm:text-lg font-extrabold text-white tracking-tight">Prioritas Radar Morning Flow</h2>
-          <p class="text-xs text-slate-400">Akumulasi Aliran Dana Terkuat (READY • Confidence ≥ 80/100)</p>
         </div>
         <span class="px-2.5 py-1 rounded-full bg-[#D4AF6A]/15 border border-[#D4AF6A]/35 text-[10px] font-mono font-bold text-[#D4AF6A]">
           ${candidates.length} EMITEN
@@ -1041,10 +1026,10 @@
       container.innerHTML = `
         <div class="bg-[#1A1E26] border border-[#2A303C] rounded-2xl p-8 text-center space-y-2">
           <p class="text-sm font-bold text-slate-200">
-            ${maxPx > 0 || minValM > 0 ? "Tidak Ada Emiten READY Memenuhi Filter Saat Ini" : "Belum Ada Sinyal Morning Flow READY (Confidence ≥ 80)"}
-          </p>
-          <p class="text-xs text-slate-400">
-            Hanya menampilkan saham berstatus READY dengan skor kuantitatif ≥ 80/100 pada sesi pembukaan bursa.
+            ${maxPx > 0 || minValM > 0 ? "Tidak Ada Emiten READY Memenuhi Filter Saat Ini" : "Belum Ada Sinyal Morning Flow READY"}
+       </p>
+       <p class="text-xs text-slate-400">
+         Hanya menampilkan saham berstatus READY yang memenuhi kriteria aliran dana pada sesi pembukaan bursa.
           </p>
         </div>`;
       return;
@@ -1060,7 +1045,7 @@
   function renderFunnel() {
     const appObj = typeof appState !== "undefined" ? appState : window.appState;
     const reason = (appObj && (appObj.alasan_seleksi || appObj.alasan_seleksi_ai || appObj.ringkasan_strategi)) ||
-      "Penyaringan kuantitatif bertahap: 15 saham likuid harian disaring berdasarkan dominasi pembeli HAKA, posisi di atas VWAP, dan confidence score ≥ 80/100.";
+      "Penyaringan kuantitatif bertahap: 15 saham likuid harian disaring berdasarkan dominasi pembeli HAKA dan posisi di atas VWAP.";
     setTextSafe("ai-funnel-reason", reason);
     setTextSafe("bpjs-ringkasan", reason);
 
