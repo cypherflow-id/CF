@@ -516,6 +516,14 @@ function buatBarisWatchlistScalping(s, isLocked) {
       slPrice: sl,
       changePct: changePct,
       historyPrices: s.history_prices || s.intraday_prices || s.intraday_series || s.sparkline || []
+
+      const showScalpLevelBar = !isLocked && tp > sl && live > 0;
+      const scRangeMin = entry > 0 ? Math.min(sl, entry, live) : Math.min(sl, live);
+      const scRangeMax = entry > 0 ? Math.max(tp, entry, live) : Math.max(tp, live);
+      const scRangeSpan = Math.max(1, scRangeMax - scRangeMin);
+      const scEntryPos = entry > 0 ? Math.max(2, Math.min(98, ((entry - scRangeMin) / scRangeSpan) * 100)) : 0;
+      const scLivePos = Math.max(2, Math.min(98, ((live - scRangeMin) / scRangeSpan) * 100));
+      
     };
   }
 
@@ -556,12 +564,6 @@ function buatBarisWatchlistScalping(s, isLocked) {
           </div>
         </div>
 
-        <div class="flex items-center gap-3 text-[11px] sm:text-xs font-mono text-slate-400 tabular-nums flex-wrap">
-          <span>Entry <strong class="text-white">${formatAngkaLokal(entry)}</strong></span>
-          <span>TP <strong class="text-[#10B981]">${formatAngkaLokal(tp)}</strong></span>
-          <span>SL <strong class="text-[#F43F5E]">${formatAngkaLokal(sl)}</strong></span>
-        </div>
-
         <div class="flex items-center gap-2 flex-wrap text-[10px] font-mono">
           <span class="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-400/30 text-emerald-300">VWAP ${vwapVal > 0 ? formatAngkaLokal(vwapVal) : "Above"}</span>
           <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">BOP <strong class="${bopVal >= 0 ? "text-emerald-300" : "text-rose-400"}">${bopText}</strong></span>
@@ -571,20 +573,32 @@ function buatBarisWatchlistScalping(s, isLocked) {
       </div>
       
       ${isExpanded ? `
-        <div class="mt-4 pt-4 border-t border-[#2A303C] space-y-3.5" onclick="event.stopPropagation()">
-          <div class="flex items-center justify-between gap-2 bg-[#12151A] border border-[#2A303C] rounded-xl p-2.5">
-            <div class="flex items-center gap-2.5">
-              <div class="sm:hidden">${sparklineHtml}</div>
-              <div class="text-[11px] text-slate-400">
-                <div class="font-semibold text-white">Struktur Level Intraday Terkalibrasi Fraksi BEI</div>
-                <div class="font-mono text-[10px]">VWAP: ${vwapVal > 0 ? formatAngkaLokal(vwapVal) : "Di Atas VWAP"} • BOP ${bopText} • RVOL ${rvolVal}x${atrPct > 0 ? ` • ATR ${atrPct}%` : ""}</div>
+        <div class="bg-[#12151A] border border-[#2A303C] rounded-xl p-3 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white leading-snug">Struktur Level Intraday</div>
+                <div class="text-[10px] font-mono text-slate-400 mt-0.5">Terkalibrasi Fraksi BEI</div>
               </div>
+              <button type="button" onclick="bukaModalChart('${escHtml(s.ticker)}', 'SCALPING')" class="px-3 py-1.5 rounded-lg bg-[#D4AF6A]/15 hover:bg-[#D4AF6A]/25 border border-[#D4AF6A]/40 text-[#D4AF6A] font-mono font-bold text-[11px] whitespace-nowrap shrink-0 transition">
+                Buka Chart
+              </button>
             </div>
-            <button type="button" onclick="bukaModalChart('${escHtml(s.ticker)}', 'SCALPING')" class="px-3 py-1.5 rounded-lg bg-[#D4AF6A]/15 hover:bg-[#D4AF6A]/25 border border-[#D4AF6A]/40 text-[#D4AF6A] font-mono font-bold text-[11px] shrink-0 transition">
-              Buka Chart
-            </button>
-          </div>
 
+            ${showScalpLevelBar ? `
+              <div>
+                <div class="relative h-2.5 rounded-full bg-[#1E2430] border border-[#2A303C]">
+                  ${entry > 0 ? `<div class="absolute top-0 bottom-0 w-0.5 bg-[#D4AF6A]" style="left: ${scEntryPos.toFixed(1)}%;" title="Entry: ${formatAngkaLokal(entry)}"></div>` : ""}
+                  <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-[#12151A] shadow-[0_0_8px_rgba(255,255,255,0.65)]" style="left: ${scLivePos.toFixed(1)}%;" title="Harga Live: ${formatAngkaLokal(live)}"></div>
+                </div>
+                <div class="flex items-center justify-between mt-1.5 text-[10px] font-mono tabular-nums">
+                  <span class="text-[#F43F5E]">SL ${formatAngkaLokal(sl)}</span>
+                  <span class="text-white font-semibold">● Live ${formatAngkaLokal(live)}</span>
+                  <span class="text-[#10B981]">TP ${formatAngkaLokal(tp)}</span>
+                </div>
+              </div>
+            ` : ""}
+          </div>
+        
           ${isLocked ? `
             <div class="rounded-xl bg-[#12151A] border border-[#D4AF6A]/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -610,14 +624,6 @@ function buatBarisWatchlistScalping(s, isLocked) {
                 <div class="text-sm sm:text-base font-extrabold font-mono text-[#F43F5E] mt-0.5 tabular-nums">${formatAngkaLokal(sl)}</div>
                 <div class="text-[10px] font-mono text-[#F43F5E]/80 mt-0.5">-${slPct}% Risiko</div>
               </div>
-            </div>
-
-            <div class="bg-[#12151A] border border-[#2A303C] rounded-xl p-3.5 text-xs text-slate-300 leading-relaxed">
-              <div class="flex items-center justify-between mb-1">
-                <span class="font-mono text-[10px] font-bold uppercase tracking-wider text-[#D4AF6A]">Pemicu Aliran Dana Intraday</span>
-                <span class="font-mono text-[10px] text-slate-400">Skor: ${scoreVal}/100 • Est. Winrate: ${winrate}%</span>
-              </div>
-              <p>${escHtml(s.alasan || "Lonjakan frekuensi transaksi beli agresif menembus rata-rata volume 20-bar dengan dukungan bid tebal.")}</p>
             </div>
           `}
         </div>
@@ -652,10 +658,7 @@ function renderRekomendasiScalping(state, isLocked, syncedList) {
   }
 
   let allSignals = Array.isArray(syncedList) ? syncedList.slice() : sinkronisasiSinyalScalpingTerkunci(extractIncomingScalpSignals(state));
-  const priceLimit = Number(window.maxHargaFilter || 0);
-  if (priceLimit > 0) {
-    allSignals = allSignals.filter((s) => Number(s.harga_live || s.harga_close || 0) <= priceLimit);
-  }
+
   const picks = allSignals.slice(0, 3);
 
   if (picks.length === 0) {
@@ -680,6 +683,12 @@ function renderRekomendasiScalping(state, isLocked, syncedList) {
           const tp = Number(p.target_tp || 0);
           const pct = parseFloat(p.change_pct ?? p.persen_live ?? p.persen_harian ?? 0);
           const winrate = hitungWinrateScalpEstimasi(p);
+          const showScalpLevelBar = !isLocked && tp > sl && live > 0;
+          const scRangeMin = entry > 0 ? Math.min(sl, entry, live) : Math.min(sl, live);
+          const scRangeMax = entry > 0 ? Math.max(tp, entry, live) : Math.max(tp, live);
+          const scRangeSpan = Math.max(1, scRangeMax - scRangeMin);
+          const scEntryPos = entry > 0 ? Math.max(2, Math.min(98, ((entry - scRangeMin) / scRangeSpan) * 100)) : 0;
+          const scLivePos = Math.max(2, Math.min(98, ((live - scRangeMin) / scRangeSpan) * 100));
           return `
             <div onclick="toggleScalpDetail('${escHtml(p.ticker)}')" class="cursor-pointer bg-[#12151A] hover:bg-[#161B22] border border-[#2A303C] hover:border-[#D4AF6A]/50 rounded-xl p-3.5 transition">
               <div class="flex items-center justify-between">
@@ -749,11 +758,6 @@ function renderScalping(state) {
   renderRekomendasiScalping(activeState, isLocked, syncedAll);
 
   let signals = syncedAll.slice();
-
-  const priceLimit = Number(window.maxHargaFilter || 0);
-  if (priceLimit > 0) {
-    signals = signals.filter((s) => Number(s.harga_live || s.harga_close || 0) <= priceLimit);
-  }
 
   const minValEl = document.getElementById("filter-scalp-min-val");
   const minValM = minValEl ? Number(minValEl.value || 0) : 0;
