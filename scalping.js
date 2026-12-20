@@ -402,6 +402,28 @@ function sinkronisasiSinyalScalpingTerkunci(incomingList) {
   return hasil;
 }
 
+function renderLogoEmitenScalp(tickerOrObj) {
+  const isObj = tickerOrObj && typeof tickerOrObj === "object";
+  const rawTicker = String(isObj ? tickerOrObj.ticker : tickerOrObj || "").toUpperCase().trim();
+  const safeTicker = escHtml(rawTicker.replace(/[^A-Z0-9]/g, "").slice(0, 4) || "IDX");
+  const logoUrl = isObj ? String(tickerOrObj.logo_url || tickerOrObj.logo || "").trim() : "";
+  const safeUrl = logoUrl && /^https?:\/\//i.test(logoUrl) ? escapeHtmlAttr(logoUrl) : "";
+
+  if (safeUrl) {
+    return `
+      <div class="emiten-logo-wrap">
+        <img src="${safeUrl}" alt="${safeTicker}" class="w-full h-full object-cover" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+        <span class="emiten-logo-fallback text-[#D4AF6A] hidden">${safeTicker}</span>
+      </div>
+    `;
+  }
+  return `
+    <div class="emiten-logo-wrap">
+      <span class="emiten-logo-fallback text-[#D4AF6A]">${safeTicker}</span>
+    </div>
+  `;
+}
+
 function getScalpBadgeStyle(tag) {
   const t = String(tag || "").toUpperCase();
   if (t.includes("SPIKE") || t.includes("FREQ")) return "bg-amber-500/15 text-amber-300 border-amber-500/30";
@@ -507,38 +529,47 @@ function buatBarisWatchlistScalping(s, isLocked) {
         <span class="text-[10px] font-mono text-gray-400">PROBABILITAS TINGGI</span>
       </div>
 
-      <div class="flex items-center justify-between gap-3">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-base sm:text-lg font-extrabold font-mono text-white tracking-tight">${escHtml(s.ticker)}</span>
-            <span class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold ${getScalpBadgeStyle(tagText)}">${escHtml(tagText)}</span>
-            ${statusBadge}
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            ${renderLogoEmitenScalp(s)}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-base sm:text-lg font-extrabold font-mono text-white tracking-tight leading-tight">${escHtml(s.ticker)}</span>
+                <span class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold ${getScalpBadgeStyle(tagText)}">${escHtml(tagText)}</span>
+              </div>
+              <div class="mt-1 flex items-center gap-1.5 flex-wrap">
+                ${statusBadge}
+              </div>
+            </div>
           </div>
-          <div class="flex items-center gap-3 mt-1.5 text-[11px] sm:text-xs font-mono text-slate-400 tabular-nums">
-            <span>Entry <strong class="text-white">${formatAngkaLokal(entry)}</strong></span>
-            <span>TP <strong class="text-[#10B981]">${formatAngkaLokal(tp)}</strong></span>
-            <span>SL <strong class="text-[#F43F5E]">${formatAngkaLokal(sl)}</strong></span>
+
+          <div class="hidden sm:flex flex-col items-center justify-center shrink-0">
+            ${sparklineHtml}
           </div>
-          <div class="flex items-center gap-2 flex-wrap mt-2 text-[10px] font-mono">
-            <span class="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-400/30 text-emerald-300">VWAP ${vwapVal > 0 ? formatAngkaLokal(vwapVal) : "Above"}</span>
-            <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">BOP <strong class="${bopVal >= 0 ? "text-emerald-300" : "text-rose-400"}">${bopText}</strong></span>
-            <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">RVOL <strong class="text-[#D4AF6A]">${rvolVal}x</strong></span>
-            ${atrPct > 0 ? `<span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-300">ATR ${atrPct}%</span>` : ""}
+
+          <div class="text-right shrink-0">
+            <div class="text-base sm:text-lg font-extrabold font-mono text-white tabular-nums leading-tight">${formatAngkaLokal(live)}</div>
+            <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold mt-1 tabular-nums ${badgePctClass}">
+              <span>${pctSign}${changePct.toFixed(2)}%</span>
+            </div>
           </div>
         </div>
 
-        <div class="hidden sm:flex flex-col items-center justify-center shrink-0">
-          ${sparklineHtml}
+        <div class="flex items-center gap-3 text-[11px] sm:text-xs font-mono text-slate-400 tabular-nums flex-wrap">
+          <span>Entry <strong class="text-white">${formatAngkaLokal(entry)}</strong></span>
+          <span>TP <strong class="text-[#10B981]">${formatAngkaLokal(tp)}</strong></span>
+          <span>SL <strong class="text-[#F43F5E]">${formatAngkaLokal(sl)}</strong></span>
         </div>
 
-        <div class="text-right shrink-0">
-          <div class="text-base sm:text-lg font-extrabold font-mono text-white tabular-nums">${formatAngkaLokal(live)}</div>
-          <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold mt-1 tabular-nums ${badgePctClass}">
-            <span>${pctSign}${changePct.toFixed(2)}%</span>
-          </div>
+        <div class="flex items-center gap-2 flex-wrap text-[10px] font-mono">
+          <span class="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-400/30 text-emerald-300">VWAP ${vwapVal > 0 ? formatAngkaLokal(vwapVal) : "Above"}</span>
+          <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">BOP <strong class="${bopVal >= 0 ? "text-emerald-300" : "text-rose-400"}">${bopText}</strong></span>
+          <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">RVOL <strong class="text-[#D4AF6A]">${rvolVal}x</strong></span>
+          ${atrPct > 0 ? `<span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-300">ATR ${atrPct}%</span>` : ""}
         </div>
       </div>
-
+      
       ${isExpanded ? `
         <div class="mt-4 pt-4 border-t border-[#2A303C] space-y-3.5" onclick="event.stopPropagation()">
           <div class="flex items-center justify-between gap-2 bg-[#12151A] border border-[#2A303C] rounded-xl p-2.5">
@@ -652,7 +683,10 @@ function renderRekomendasiScalping(state, isLocked, syncedList) {
           return `
             <div onclick="toggleScalpDetail('${escHtml(p.ticker)}')" class="cursor-pointer bg-[#12151A] hover:bg-[#161B22] border border-[#2A303C] hover:border-[#D4AF6A]/50 rounded-xl p-3.5 transition">
               <div class="flex items-center justify-between">
-                <span class="font-mono font-extrabold text-base text-white">${escHtml(p.ticker)}</span>
+                <div class="flex items-center gap-2.5 min-w-0">
+                  ${renderLogoEmitenScalp(p)}
+                  <span class="font-mono font-extrabold text-base text-white truncate">${escHtml(p.ticker)}</span>
+                </div>
                 <span class="text-xs font-mono font-bold ${pct >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span>
               </div>
               <div class="flex items-center justify-between text-xs font-mono text-slate-400 mt-2 tabular-nums">
