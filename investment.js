@@ -631,6 +631,28 @@
     return hasil;
   }
 
+   function renderLogoEmitenInv(tickerOrObj) {
+    const isObj = tickerOrObj && typeof tickerOrObj === "object";
+    const rawTicker = String(isObj ? (tickerOrObj.ticker || tickerOrObj.kode || tickerOrObj.symbol) : tickerOrObj || "").replace(/\.JK$/i, "").toUpperCase().trim();
+    const safeTicker = escHtmlInv(rawTicker.replace(/[^A-Z0-9]/g, "").slice(0, 4) || "IDX");
+    const logoUrl = isObj ? String(tickerOrObj.logo_url || tickerOrObj.logo || "").trim() : "";
+    const safeUrl = logoUrl && /^https?:\/\//i.test(logoUrl) ? escapeHtmlAttrInv(logoUrl) : "";
+
+    if (safeUrl) {
+      return `
+        <div class="emiten-logo-wrap shrink-0">
+          <img src="${safeUrl}" alt="${safeTicker}" class="w-full h-full object-cover" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+          <span class="emiten-logo-fallback text-[#D4AF6A] hidden">${safeTicker}</span>
+        </div>
+      `;
+    }
+    return `
+      <div class="emiten-logo-wrap shrink-0">
+        <span class="emiten-logo-fallback text-[#D4AF6A]">${safeTicker}</span>
+      </div>
+    `;
+  }
+
   function renderInvSparklineFallback(opts) {
     if (typeof window.buatWatchlistSparklineSVG === "function") {
       return window.buatWatchlistSparklineSVG(opts);
@@ -647,12 +669,14 @@
   }
 
   function buatBarisWatchlistInvestment(item, isLocked) {
-    const cal = kalibrasiLevelInvestment(item);
-    const live = cal.live > 1 ? cal.live : Number(item.harga_live || item.harga_close || 0);
-    const akumMin = cal.akumMin || Number(item.area_akumulasi_min || Math.round(live * 0.96));
-    const akumMax = cal.akumMax || Number(item.area_akumulasi_max || Math.round(live * 1.015));
-    const tp = cal.tp || Number(item.target_tp_50 || 0);
-    const sl = cal.sl || Number(item.batas_invalidasi_sl || 0);
+    const hasLocked = Number(item.area_akumulasi_min) > 1 && Number(item.area_akumulasi_max) > 1 && Number(item.target_tp_50) > 1 && Number(item.batas_invalidasi_sl) > 1;
+    const cal = hasLocked ? null : kalibrasiLevelInvestment(item);
+    const cachedLive = getCachedLivePriceInv(item.ticker);
+    const live = roundToIdxTickInv(firstPositiveNumInv(cachedLive, item.harga_live, item.harga_close, cal && cal.live), "nearest");
+    const akumMin = hasLocked ? Number(item.area_akumulasi_min) : (cal ? cal.akumMin : Math.round(live * 0.96));
+    const akumMax = hasLocked ? Number(item.area_akumulasi_max) : (cal ? cal.akumMax : Math.round(live * 1.015));
+    const tp = hasLocked ? Number(item.target_tp_50) : (cal ? cal.tp : 0);
+    const sl = hasLocked ? Number(item.batas_invalidasi_sl) : (cal ? cal.sl : 0);
 
     const changePct = parseFloat(item.change_pct ?? item.persen_live ?? item.persen_naik ?? 0);
     const isUp = changePct >= 0;
@@ -660,9 +684,9 @@
     const pctSign = isUp ? "+" : "";
 
     const isExpanded = expandedInvTickers.has(item.ticker);
-    const tpPct = cal.tpPct || (live > 0 && tp > 0 ? (((tp - live) / live) * 100).toFixed(1) : "0.0");
-    const slPct = cal.slPct || (live > 0 && sl > 0 ? (((live - sl) / live) * 100).toFixed(1) : "0.0");
-
+    const tpPct = live > 0 && tp > 0 ? (((tp - live) / live) * 100).toFixed(1) : "0.0";
+    const slPct = live > 0 && sl > 0 ? (((live - sl) / live) * 100).toFixed(1) : "0.0";
+     
     const skorMultibagger = getInvNumericScore(item);
     const katalisTag = getInvTagLabel(item);
     const horizon = getInvHorizon(item);
@@ -733,41 +757,50 @@
           <span class="text-[10px] font-mono text-gray-400">${escHtmlInv(convictionLabel)}</span>
         </div>
 
-        <div class="flex items-center justify-between gap-3">
-          <!-- Left: Ticker + Catalyst Tag -->
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="text-base sm:text-lg font-extrabold font-mono text-white tracking-tight">${escHtmlInv(item.ticker)}</span>
-              <span class="px-2 py-0.5 rounded-md border bg-[#D4AF6A]/15 text-[#D4AF6A] border-[#D4AF6A]/30 text-[10px] font-mono font-bold">${escHtmlInv(katalisTag)}</span>
-              ${swingBadge}
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-3">
+            <!-- Left: Logo + Ticker + Catalyst Tag -->
+            <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+              ${renderLogoEmitenInv(item)}
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-base sm:text-lg font-extrabold font-mono text-white tracking-tight leading-tight">${escHtmlInv(item.ticker)}</span>
+                  <span class="px-2 py-0.5 rounded-md border bg-[#D4AF6A]/15 text-[#D4AF6A] border-[#D4AF6A]/30 text-[10px] font-mono font-bold">${escHtmlInv(katalisTag)}</span>
+                </div>
+                <div class="mt-1 flex items-center gap-1.5 flex-wrap">
+                  ${swingBadge}
+                </div>
+              </div>
             </div>
-            <div class="flex items-center gap-3 mt-1.5 text-[11px] sm:text-xs font-mono text-slate-400 tabular-nums flex-wrap">
-              ${isLocked
-                ? `<span>Zona Akumulasi, Target Swing &amp; Risiko <strong class="text-[#D4AF6A]">PRO</strong></span>`
-                : `<span>Zona <strong class="text-white">${formatAngkaInv(akumMin)}–${formatAngkaInv(akumMax)}</strong></span>
-                   <span>Target <strong class="text-[#10B981]">${formatAngkaInv(tp)}</strong></span>
-                   <span>Risiko <strong class="text-[#F43F5E]">${formatAngkaInv(sl)}</strong></span>`}
+
+            <!-- Middle: Mini Sparkline Chart -->
+            <div class="hidden sm:flex flex-col items-center justify-center shrink-0">
+              ${sparklineHtml}
             </div>
-            <div class="flex items-center gap-2 flex-wrap mt-2 text-[10px] font-mono text-slate-400">
-              ${hasAdData ? `<span class="px-2 py-0.5 rounded-md ${adRising ? "bg-emerald-500/10 text-emerald-300" : "bg-[#1F2530] text-slate-300"}">AD ${adRising ? "Naik ▲" : "Datar"}</span>` : ""}
-              ${mfiVal > 0 ? `<span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">MFI <strong class="${mfiVal > 50 ? "text-emerald-300" : "text-slate-300"}">${mfiVal}</strong></span>` : ""}
-              <span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">RVOL <strong class="text-[#D4AF6A]">${rvolVal}x</strong></span>
-              ${atrPct > 0 ? `<span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">ATR ${atrPct}%</span>` : ""}
-              ${rsText ? `<span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">RS <strong class="text-emerald-300">${rsText}</strong></span>` : ""}
+
+            <!-- Right: Live Price & % Change -->
+            <div class="text-right shrink-0">
+              <div class="text-base sm:text-lg font-extrabold font-mono text-white tabular-nums leading-tight">${formatAngkaInv(live)}</div>
+              <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold mt-1 tabular-nums ${badgePctClass}">
+                <span>${pctSign}${changePct.toFixed(2)}%</span>
+              </div>
             </div>
           </div>
 
-          <!-- Middle: Mini Sparkline Chart -->
-          <div class="hidden sm:flex flex-col items-center justify-center shrink-0">
-            ${sparklineHtml}
+          <div class="flex items-center gap-3 text-[11px] sm:text-xs font-mono text-slate-400 tabular-nums flex-wrap">
+            ${isLocked
+              ? `<span>Zona Akumulasi, Target Swing &amp; Risiko <strong class="text-[#D4AF6A]">PRO</strong></span>`
+              : `<span>Zona <strong class="text-white">${formatAngkaInv(akumMin)}–${formatAngkaInv(akumMax)}</strong></span>
+                 <span>Target <strong class="text-[#10B981]">${formatAngkaInv(tp)}</strong></span>
+                 <span>Risiko <strong class="text-[#F43F5E]">${formatAngkaInv(sl)}</strong></span>`}
           </div>
 
-          <!-- Right: Live Price & % Change -->
-          <div class="text-right shrink-0">
-            <div class="text-base sm:text-lg font-extrabold font-mono text-white tabular-nums">${formatAngkaInv(live)}</div>
-            <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold mt-1 tabular-nums ${badgePctClass}">
-              <span>${pctSign}${changePct.toFixed(2)}%</span>
-            </div>
+          <div class="flex items-center gap-2 flex-wrap text-[10px] font-mono text-slate-400">
+            ${hasAdData ? `<span class="px-2 py-0.5 rounded-md ${adRising ? "bg-emerald-500/10 text-emerald-300" : "bg-[#1F2530] text-slate-300"}">AD ${adRising ? "Naik ▲" : "Datar"}</span>` : ""}
+            ${mfiVal > 0 ? `<span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">MFI <strong class="${mfiVal > 50 ? "text-emerald-300" : "text-slate-300"}">${mfiVal}</strong></span>` : ""}
+            <span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">RVOL <strong class="text-[#D4AF6A]">${rvolVal}x</strong></span>
+            ${atrPct > 0 ? `<span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">ATR ${atrPct}%</span>` : ""}
+            ${rsText ? `<span class="px-2 py-0.5 rounded-md bg-[#1F2530] text-slate-300">RS <strong class="text-emerald-300">${rsText}</strong></span>` : ""}
           </div>
         </div>
 
