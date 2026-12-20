@@ -516,16 +516,15 @@ function buatBarisWatchlistScalping(s, isLocked) {
       slPrice: sl,
       changePct: changePct,
       historyPrices: s.history_prices || s.intraday_prices || s.intraday_series || s.sparkline || []
-
-      const showScalpLevelBar = !isLocked && tp > sl && live > 0;
-      const scRangeMin = entry > 0 ? Math.min(sl, entry, live) : Math.min(sl, live);
-      const scRangeMax = entry > 0 ? Math.max(tp, entry, live) : Math.max(tp, live);
-      const scRangeSpan = Math.max(1, scRangeMax - scRangeMin);
-      const scEntryPos = entry > 0 ? Math.max(2, Math.min(98, ((entry - scRangeMin) / scRangeSpan) * 100)) : 0;
-      const scLivePos = Math.max(2, Math.min(98, ((live - scRangeMin) / scRangeSpan) * 100));
-      
     };
   }
+
+  const showScalpLevelBar = !isLocked && tp > sl && live > 0;
+  const scRangeMin = entry > 0 ? Math.min(sl, entry, live) : Math.min(sl, live);
+  const scRangeMax = entry > 0 ? Math.max(tp, entry, live) : Math.max(tp, live);
+  const scRangeSpan = Math.max(1, scRangeMax - scRangeMin);
+  const scEntryPos = entry > 0 ? Math.max(2, Math.min(98, ((entry - scRangeMin) / scRangeSpan) * 100)) : 0;
+  const scLivePos = Math.max(2, Math.min(98, ((live - scRangeMin) / scRangeSpan) * 100));
 
   return `
     <div class="watchlist-row bg-[#1A1E26] border border-[#2A303C] rounded-2xl p-4 sm:p-5 hover:bg-[#222732]/85 transition cursor-pointer ${isExpanded ? "is-expanded" : ""}" data-ticker="${escHtml(s.ticker)}" onclick="toggleScalpDetail('${escHtml(s.ticker)}')">
@@ -563,17 +562,11 @@ function buatBarisWatchlistScalping(s, isLocked) {
             </div>
           </div>
         </div>
-
-        <div class="flex items-center gap-2 flex-wrap text-[10px] font-mono">
-          <span class="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-400/30 text-emerald-300">VWAP ${vwapVal > 0 ? formatAngkaLokal(vwapVal) : "Above"}</span>
-          <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">BOP <strong class="${bopVal >= 0 ? "text-emerald-300" : "text-rose-400"}">${bopText}</strong></span>
-          <span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-200">RVOL <strong class="text-[#D4AF6A]">${rvolVal}x</strong></span>
-          ${atrPct > 0 ? `<span class="px-2 py-0.5 rounded bg-[#222732] border border-[#2A303C] text-slate-300">ATR ${atrPct}%</span>` : ""}
-        </div>
       </div>
       
       ${isExpanded ? `
-        <div class="bg-[#12151A] border border-[#2A303C] rounded-xl p-3 space-y-3">
+        <div class="mt-4 pt-4 border-t border-[#2A303C] space-y-3.5" onclick="event.stopPropagation()">
+          <div class="bg-[#12151A] border border-[#2A303C] rounded-xl p-3 space-y-3">
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-xs font-bold text-white leading-snug">Struktur Level Intraday</div>
@@ -683,12 +676,7 @@ function renderRekomendasiScalping(state, isLocked, syncedList) {
           const tp = Number(p.target_tp || 0);
           const pct = parseFloat(p.change_pct ?? p.persen_live ?? p.persen_harian ?? 0);
           const winrate = hitungWinrateScalpEstimasi(p);
-          const showScalpLevelBar = !isLocked && tp > sl && live > 0;
-          const scRangeMin = entry > 0 ? Math.min(sl, entry, live) : Math.min(sl, live);
-          const scRangeMax = entry > 0 ? Math.max(tp, entry, live) : Math.max(tp, live);
-          const scRangeSpan = Math.max(1, scRangeMax - scRangeMin);
-          const scEntryPos = entry > 0 ? Math.max(2, Math.min(98, ((entry - scRangeMin) / scRangeSpan) * 100)) : 0;
-          const scLivePos = Math.max(2, Math.min(98, ((live - scRangeMin) / scRangeSpan) * 100));
+    
           return `
             <div onclick="toggleScalpDetail('${escHtml(p.ticker)}')" class="cursor-pointer bg-[#12151A] hover:bg-[#161B22] border border-[#2A303C] hover:border-[#D4AF6A]/50 rounded-xl p-3.5 transition">
               <div class="flex items-center justify-between">
