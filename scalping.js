@@ -478,7 +478,7 @@ function buatBarisWatchlistScalping(s, isLocked) {
       ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-[9px] font-mono font-bold text-emerald-300">TARGET TP TERCAPAI</span>`
       : s.is_cached_vault
       ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[9px] font-mono font-bold text-amber-300">TERKUNCI HARI INI</span>`
-      : `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-mono font-bold text-emerald-300">EST. WR ${winrate}%</span>`;
+      : "";
 
   const sparklineHtml = renderScalpSparklineFallback({
     ticker: s.ticker,
@@ -529,11 +529,7 @@ function buatBarisWatchlistScalping(s, isLocked) {
   return `
     <div class="watchlist-row bg-[#1A1E26] border border-[#2A303C] rounded-2xl p-4 sm:p-5 hover:bg-[#222732]/85 transition cursor-pointer ${isExpanded ? "is-expanded" : ""}" data-ticker="${escHtml(s.ticker)}" onclick="toggleScalpDetail('${escHtml(s.ticker)}')">
       <div class="cf-ready-confidence-bar flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-stroke/70">
-        <div class="flex items-center gap-1.5">
-          <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-mono font-extrabold text-emerald-300 tracking-wide">READY</span>
-          <span class="px-2 py-0.5 rounded-md bg-accent/15 border border-accent/40 text-[10px] font-mono font-extrabold text-accent">CONFIDENCE ${scoreVal}/100</span>
-        </div>
-        <span class="text-[10px] font-mono text-gray-400">PROBABILITAS TINGGI</span>
+        <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-mono font-extrabold text-emerald-300 tracking-wide">READY</span>
       </div>
 
       <div class="space-y-2.5">
@@ -543,7 +539,6 @@ function buatBarisWatchlistScalping(s, isLocked) {
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-base sm:text-lg font-extrabold font-mono text-white tracking-tight leading-tight">${escHtml(s.ticker)}</span>
-                <span class="px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold ${getScalpBadgeStyle(tagText)}">${escHtml(tagText)}</span>
               </div>
               <div class="mt-1 flex items-center gap-1.5 flex-wrap">
                 ${statusBadge}
@@ -668,7 +663,7 @@ function renderRekomendasiScalping(state, isLocked, syncedList) {
           <span class="px-2 py-0.5 rounded bg-[#D4AF6A]/15 text-[#D4AF6A] text-[10px] font-mono font-bold">TOP INTRADAY PICKS</span>
           <h3 class="text-sm font-extrabold text-white mt-1">Prioritas Momentum Tercepat</h3>
         </div>
-        <span class="text-[11px] font-mono text-slate-400">Skor ≥ 80 &amp; Terkalibrasi Fraksi</span>
+        <span class="text-[11px] font-mono text-slate-400">Terkalibrasi Fraksi</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         ${picks.map((p) => {
@@ -691,8 +686,7 @@ function renderRekomendasiScalping(state, isLocked, syncedList) {
                 <span>TP: <strong class="text-[#10B981]">${isLocked ? "PRO" : formatAngkaLokal(tp)}</strong></span>
               </div>
               <div class="mt-2 pt-2 border-t border-[#2A303C]/70 flex items-center justify-between text-[10px] font-mono">
-                <span class="text-[#10B981] font-bold">READY • Est. WR ${winrate}%</span>
-                <span class="text-[#D4AF6A]">Skor ${Number(p.score_sinyal || p.confidence || SCALP_MIN_SCORE)}/100</span>
+                <span class="text-[#10B981] font-bold">READY</span>
               </div>
             </div>
           `;
