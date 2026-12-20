@@ -432,17 +432,182 @@ function getScalpBadgeStyle(tag) {
   return "bg-[#D4AF6A]/15 text-[#D4AF6A] border-[#D4AF6A]/30";
 }
 
-function renderScalpSparklineFallback(opts) {
-  if (typeof window.buatWatchlistSparklineSVG === "function") {
-    return window.buatWatchlistSparklineSVG(opts);
+function ekstrakTitikHargaScalp(s) {
+  if (!s || typeof s !== "object") return [];
+  const sources = [
+    s.intraday_series,
+    s.history_prices,
+    s.intraday_prices,
+    s.sparkline,
+    s.riwayat_harga
+  ];
+  for (const src of sources) {
+    const arr = Array.isArray(src)
+      ? src
+      : src && typeof src === "object"
+      ? Object.keys(src)
+          .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b))
+          .map((k) => src[k])
+      : [];
+    if (arr.length === 0) continue;
+    const nums = arr
+      .map((pt) => {
+        if (typeof pt === "number") return pt;
+        if (pt && typeof pt === "object") {
+          return Number(pt.price ?? pt.close ?? pt.harga ?? pt.live ?? pt.value ?? pt.c ?? pt.p ?? 0);
+        }
+        return Number(pt);
+      })
+      .filter((n) => Number.isFinite(n) && n > 1);
+    if (nums.length >= 2) return nums;
   }
-  const isUp = Number(opts.changePct || 0) >= 0;
-  const stroke = isUp ? "#10B981" : "#F43F5E";
+  return [];
+}
+
+function buatChartLineScalpingSVG(opts) {
+  const ticker = String(opts.ticker || "IDX").toUpperCase();
+  const safeTicker = escHtml(ticker);
+  const safeId = ticker.replace(/[^A-Z0-9]/g, "") || "IDX";
+  const suffix = String(opts.suffix || "row").replace(/[^a-zA-Z0-9]/g, "");
+  const compact = Boolean(opts.compact);
+  const isLocked = Boolean(opts.isLocked);
+  const live = Number(opts.live || 0);
+  const entry = Number(opts.entry || 0);
+  const tp = Number(opts.tp || 0);
+  const sl = Number(opts.sl || 0);
+  const changePct = Number(opts.changePct || 0);
+  const isUp = changePct >= 0;
+  const lineColor = isUp ? "#10B981" : "#F43F5E";
+
+  const rawSeries = ekstrakTitikHargaScalp(opts.signal);
+  const isRealSeries = rawSeries.length >= 2;
+
+  const prevClose = Number((opts.signal && (opts.signal.harga_close || opts.signal.prev_close)) || 0);
+  let baseOpen =
+    prevClose > 1 && Math.abs(prevClose - live) > 0
+      ? prevClose
+      : changePct !== 0 && live > 1
+      ? live / (1 + changePct / 100)
+      : live;
+  if (!Number.isFinite(baseOpen) || baseOpen <= 1) baseOpen = live;
+
+  let series;
+  if (isRealSeries) {
+    series = rawSeries.slice(-40);
+    if (live > 1 && Math.abs(series[series.length - 1] - live) > 0) {
+      series.push(live);
+    }
+  } else if (!isLocked && entry > 1 && entry !== live && entry !== baseOpen) {
+    series = [baseOpen, entry, live];
+  } else {
+    series = [baseOpen, live];
+  }
+
+  const showLevels = !isLocked && !compact && tp > sl && sl > 1;
+  const sMin = Math.min(...series);
+  const sMax = Math.max(...series);
+  const tpSafe = showLevels && tp <= sMax * 1.25;
+  const slSafe = showLevels && sl >= sMin * 0.8;
+
+  const yPool = series.slice();
+  if (tpSafe) yPool.push(tp);
+  if (slSafe) yPool.push(sl);
+  if (showLevels && entry > 1 && entry >= Math.min(...yPool) * 0.9 && entry <= Math.max(...yPool) * 1.1) {
+    yPool.push(entry);
+  }
+
+  let minVal = Math.min(...yPool);
+  let maxVal = Math.max(...yPool);
+  if (maxVal - minVal < Math.max(1, live * 0.005)) {
+    const pad = Math.max(1, live * 0.01);
+    minVal -= pad;
+    maxVal += pad;
+  }
+  const span = Math.max(0.01, maxVal - minVal);
+
+  const padTop = compact ? 16 : 20;
+  const padBottom = compact ? 16 : 20;
+  const usableY = 100 - padTop - padBottom;
+  const padLeft = 2;
+  const padRight = showLevels ? 10 : 4;
+  const usableX = 100 - padLeft - padRight;
+
+  const mapY = (v) => padTop + (1 - (v - minVal) / span) * usableY;
+
+  const coords = series.map((v, i) => {
+    const xPct = padLeft + (i / (series.length - 1)) * usableX;
+    const yPct = mapY(v);
+    return { xPct, yPct, xSvg: xPct * 3 };
+  });
+
+  const first = coords[0];
+  const last = coords[coords.length - 1];
+  const lineD =
+    `M ${first.xSvg.toFixed(1)},${first.yPct.toFixed(1)} ` +
+    coords
+      .slice(1)
+      .map((c) => `L ${c.xSvg.toFixed(1)},${c.yPct.toFixed(1)}`)
+      .join(" ");
+  const areaD = `${lineD} L ${last.xSvg.toFixed(1)},100 L ${first.xSvg.toFixed(1)},100 Z`;
+
+  const baseY = mapY(baseOpen);
+  const tpY = tpSafe ? mapY(tp) : null;
+  const slY = slSafe ? mapY(sl) : null;
+  const entryY = showLevels && entry > 1 ? mapY(entry) : null;
+  const showInlineTags = showLevels && tpY !== null && slY !== null && Math.abs(tpY - slY) >= 24;
+  const gradId = `cf-sc-grad-${safeId}-${suffix}`;
+  const heightCls = compact ? "h-[46px]" : "h-[86px] sm:h-[98px]";
+
   return `
-    <div onclick="event.stopPropagation(); bukaModalChart('${escHtml(opts.ticker)}', 'SCALPING')" title="Klik untuk buka Chart ${escHtml(opts.ticker)}" class="cursor-pointer w-[92px] h-[36px] rounded-lg bg-[#12151A] border border-[#2A303C] flex items-center justify-center px-1.5 hover:border-[#D4AF6A] transition">
-      <svg viewBox="0 0 80 28" class="w-full h-full overflow-visible">
-        <polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" points="${isUp ? "2,22 20,18 38,20 56,11 78,4" : "2,6 22,10 40,9 58,18 78,24"}" />
+    <div onclick="event.stopPropagation(); bukaModalChart('${safeTicker}', 'SCALPING')"
+         title="Ketuk untuk buka Chart ${safeTicker}"
+         class="relative w-full ${heightCls} rounded-xl bg-[#12151A] border border-[#2A303C] hover:border-[#D4AF6A]/60 overflow-hidden cursor-pointer transition">
+      <svg viewBox="0 0 300 100" preserveAspectRatio="none" class="absolute inset-0 w-full h-full">
+        <defs>
+          <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${lineColor}" stop-opacity="${isRealSeries ? "0.28" : "0.18"}" />
+            <stop offset="100%" stop-color="${lineColor}" stop-opacity="0.01" />
+          </linearGradient>
+        </defs>
+
+        ${!compact ? `
+          <line x1="0" y1="33" x2="300" y2="33" stroke="#2A303C" stroke-width="1" stroke-opacity="0.45" vector-effect="non-scaling-stroke" />
+          <line x1="0" y1="67" x2="300" y2="67" stroke="#2A303C" stroke-width="1" stroke-opacity="0.45" vector-effect="non-scaling-stroke" />
+        ` : ""}
+
+        ${baseY >= 4 && baseY <= 96 ? `
+          <line x1="0" y1="${baseY.toFixed(1)}" x2="300" y2="${baseY.toFixed(1)}" stroke="#64748B" stroke-width="1" stroke-dasharray="3 4" stroke-opacity="0.45" vector-effect="non-scaling-stroke" />
+        ` : ""}
+
+        ${tpY !== null ? `
+          <line x1="0" y1="${tpY.toFixed(1)}" x2="300" y2="${tpY.toFixed(1)}" stroke="#10B981" stroke-width="1" stroke-dasharray="4 3" stroke-opacity="0.7" vector-effect="non-scaling-stroke" />
+        ` : ""}
+
+        ${entryY !== null && entryY >= 8 && entryY <= 92 ? `
+          <line x1="0" y1="${entryY.toFixed(1)}" x2="300" y2="${entryY.toFixed(1)}" stroke="#D4AF6A" stroke-width="1" stroke-dasharray="2 3" stroke-opacity="0.55" vector-effect="non-scaling-stroke" />
+        ` : ""}
+
+        ${slY !== null ? `
+          <line x1="0" y1="${slY.toFixed(1)}" x2="300" y2="${slY.toFixed(1)}" stroke="#F43F5E" stroke-width="1" stroke-dasharray="4 3" stroke-opacity="0.7" vector-effect="non-scaling-stroke" />
+        ` : ""}
+
+        <path d="${areaD}" fill="url(#${gradId})" />
+        <path d="${lineD}" fill="none" stroke="${lineColor}" stroke-width="${compact ? "1.8" : "2.1"}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
       </svg>
+
+      <span class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 flex h-3 w-3 items-center justify-center" style="left: ${last.xPct.toFixed(2)}%; top: ${last.yPct.toFixed(2)}%;">
+        <span class="animate-ping absolute inline-flex h-full w-full rounded-full opacity-55" style="background-color: ${lineColor};"></span>
+        <span class="relative inline-flex rounded-full h-2 w-2 border border-[#12151A]" style="background-color: ${lineColor};"></span>
+      </span>
+
+      ${!compact ? `
+        <span class="pointer-events-none absolute top-1.5 left-2 text-[9px] font-mono font-semibold text-slate-400 tracking-wide">${isRealSeries ? "INTRADAY" : "PREV → LIVE"}</span>
+        <span class="pointer-events-none absolute top-1.5 right-2 text-[9px] font-mono font-bold text-[#D4AF6A]">Chart ↗</span>
+        ${showInlineTags ? `
+          <span class="pointer-events-none absolute right-1.5 -translate-y-1/2 px-1 rounded bg-[#12151A]/90 text-[8px] font-mono font-bold text-[#10B981]" style="top: ${Math.max(24, tpY).toFixed(1)}%;">TP</span>
+          <span class="pointer-events-none absolute right-1.5 -translate-y-1/2 px-1 rounded bg-[#12151A]/90 text-[8px] font-mono font-bold text-[#F43F5E]" style="top: ${Math.min(86, slY).toFixed(1)}%;">SL</span>
+        ` : ""}
+      ` : ""}
     </div>
   `;
 }
@@ -457,41 +622,39 @@ function buatBarisWatchlistScalping(s, isLocked) {
 
   const changePct = parseFloat(s.change_pct ?? s.persen_live ?? s.persen_harian ?? s.persen_naik ?? 0);
   const isUp = changePct >= 0;
-  const badgePctClass = isUp ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : "bg-rose-500/15 text-rose-400 border-rose-500/30";
+  const badgePctClass = isUp
+    ? "bg-[#10B981]/15 text-[#10B981] border-[#10B981]/35"
+    : "bg-[#F43F5E]/15 text-[#F43F5E] border-[#F43F5E]/35";
   const pctSign = isUp ? "+" : "";
 
   const isExpanded = expandedScalpTickers.has(s.ticker);
   const tpPct = entry > 0 && tp > 0 ? (((tp - entry) / entry) * 100).toFixed(1) : "0.0";
   const slPct = entry > 0 && sl > 0 ? (((entry - sl) / entry) * 100).toFixed(1) : "0.0";
-  const winrate = hitungWinrateScalpEstimasi(s);
-  const scoreVal = Number(s.score_sinyal || s.confidence || s.score || SCALP_MIN_SCORE);
-
-  const rvolVal = Number(s.rvol ?? s.lonjakan_volume ?? s.vol_spike ?? s.volume_spike ?? 1.5).toFixed(1);
-  const bopVal = Number(s.bop ?? s.balance_of_power ?? 0);
-  const bopText = bopVal !== 0 ? `${bopVal > 0 ? "+" : ""}${bopVal.toFixed(2)}` : "Positif";
-  const vwapVal = Number(s.vwap ?? 0);
-  const atrPct = Number(s.atr_pct ?? 0);
-  const tagText = s.sinyal_tag || s.status_scalp || (bopVal > 0 ? "VWAP + BOP" : "VWAP BREAK");
 
   const statusBadge =
     s.status_eksekusi === "TP_HIT"
-      ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-[9px] font-mono font-bold text-emerald-300">TARGET TP TERCAPAI</span>`
+      ? `<span class="px-1.5 py-0.5 rounded bg-[#10B981]/20 border border-[#10B981]/40 text-[9px] font-mono font-bold text-[#10B981]">TARGET TP TERCAPAI</span>`
       : s.is_cached_vault
       ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[9px] font-mono font-bold text-amber-300">TERKUNCI HARI INI</span>`
       : "";
 
-  const sparklineHtml = renderScalpSparklineFallback({
+  const scalpChartHtml = buatChartLineScalpingSVG({
     ticker: s.ticker,
-    mode: "SCALPING",
-    livePrice: live,
-    entryPrice: entry,
-    tpPrice: tp,
-    slPrice: sl,
-    changePct: changePct,
-    historyPrices: s.history_prices || s.intraday_prices || s.intraday_series || s.sparkline || []
+    signal: s,
+    live,
+    entry,
+    tp,
+    sl,
+    changePct,
+    isLocked,
+    compact: false,
+    suffix: "row"
   });
 
-  const relNews = s.berita_terkait || (window.__cfSignalMetaByTicker && window.__cfSignalMetaByTicker[s.ticker] && window.__cfSignalMetaByTicker[s.ticker].berita_terkait) || null;
+  const relNews =
+    s.berita_terkait ||
+    (window.__cfSignalMetaByTicker && window.__cfSignalMetaByTicker[s.ticker] && window.__cfSignalMetaByTicker[s.ticker].berita_terkait) ||
+    null;
   const fallbackNewsImg = typeof window.buildCfNewsFallbackImg === "function" ? window.buildCfNewsFallbackImg(s.alasan || s.ticker, s.ticker) : "";
   const newsImg = s.berita_gambar || (relNews && relNews.gambar) || fallbackNewsImg;
   const newsTitle = s.berita_judul || (relNews && relNews.judul) || s.alasan || `Momentum Intraday ${s.ticker}`;
@@ -528,37 +691,37 @@ function buatBarisWatchlistScalping(s, isLocked) {
 
   return `
     <div class="watchlist-row bg-[#1A1E26] border border-[#2A303C] rounded-2xl p-4 sm:p-5 hover:bg-[#222732]/85 transition cursor-pointer ${isExpanded ? "is-expanded" : ""}" data-ticker="${escHtml(s.ticker)}" onclick="toggleScalpDetail('${escHtml(s.ticker)}')">
-      <div class="cf-ready-confidence-bar flex flex-wrap items-center justify-between gap-2 mb-2.5 pb-2 border-b border-stroke/70">
-        <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-mono font-extrabold text-emerald-300 tracking-wide">READY</span>
-      </div>
-
-      <div class="space-y-2.5">
-        <div class="flex items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-            ${renderLogoEmitenScalp(s)}
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-base sm:text-lg font-extrabold font-mono text-white tracking-tight leading-tight">${escHtml(s.ticker)}</span>
-              </div>
-              <div class="mt-1 flex items-center gap-1.5 flex-wrap">
-                ${statusBadge}
-              </div>
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+          ${renderLogoEmitenScalp(s)}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-base sm:text-lg font-extrabold font-mono text-white tracking-tight leading-tight">${escHtml(s.ticker)}</span>
             </div>
+            ${statusBadge ? `<div class="mt-1 flex items-center gap-1.5 flex-wrap">${statusBadge}</div>` : ""}
           </div>
+        </div>
 
-          <div class="hidden sm:flex flex-col items-center justify-center shrink-0">
-            ${sparklineHtml}
-          </div>
-
-          <div class="text-right shrink-0">
-            <div class="text-base sm:text-lg font-extrabold font-mono text-white tabular-nums leading-tight">${formatAngkaLokal(live)}</div>
-            <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold mt-1 tabular-nums ${badgePctClass}">
-              <span>${pctSign}${changePct.toFixed(2)}%</span>
-            </div>
+        <div class="text-right shrink-0">
+          <div class="text-base sm:text-lg font-extrabold font-mono text-white tabular-nums leading-tight">${formatAngkaLokal(live)}</div>
+          <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold mt-1 tabular-nums ${badgePctClass}">
+            <span>${pctSign}${changePct.toFixed(2)}%</span>
           </div>
         </div>
       </div>
-      
+
+      <div class="mt-3">
+        ${scalpChartHtml}
+      </div>
+
+      ${!isLocked && !isExpanded && tp > sl && sl > 1 ? `
+        <div class="mt-2.5 pt-2.5 border-t border-[#2A303C]/70 flex items-center justify-between text-[11px] font-mono tabular-nums">
+          <span class="text-[#F43F5E]">SL ${formatAngkaLokal(sl)}</span>
+          <span class="text-[#D4AF6A]">Entry ${formatAngkaLokal(entry)}</span>
+          <span class="text-[#10B981]">TP ${formatAngkaLokal(tp)}</span>
+        </div>
+      ` : ""}
+
       ${isExpanded ? `
         <div class="mt-4 pt-4 border-t border-[#2A303C] space-y-3.5" onclick="event.stopPropagation()">
           <div class="bg-[#12151A] border border-[#2A303C] rounded-xl p-3 space-y-3">
@@ -586,7 +749,7 @@ function buatBarisWatchlistScalping(s, isLocked) {
               </div>
             ` : ""}
           </div>
-        
+
           ${isLocked ? `
             <div class="rounded-xl bg-[#12151A] border border-[#D4AF6A]/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -600,7 +763,6 @@ function buatBarisWatchlistScalping(s, isLocked) {
               <div class="bg-[#12151A] border border-[#2A303C] rounded-xl p-3">
                 <div class="text-[10px] font-mono text-slate-400 uppercase">Area Entry</div>
                 <div class="text-sm sm:text-base font-extrabold font-mono text-white mt-0.5 tabular-nums">${formatAngkaLokal(entry)}</div>
-                <div class="text-[10px] font-mono text-slate-400 mt-0.5">VWAP Support</div>
               </div>
               <div class="bg-[#12151A] border border-[#10B981]/30 rounded-xl p-3">
                 <div class="text-[10px] font-mono text-[#10B981] uppercase">Target TP Cepat</div>
@@ -627,7 +789,7 @@ function buatBarisWatchlistScalping(s, isLocked) {
             <span class="text-gray-400 truncate">${escHtml(newsSource)} (${escHtml(newsTime)})</span>
           </div>
           <p class="text-xs font-semibold text-gray-200 leading-snug line-clamp-2">${escHtml(newsTitle)}</p>
-          <a href="${escapeHtmlAttr(newsLink)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[10px] font-mono font-bold text-emerald-400 hover:underline">Buka Berita →</a>
+          <a href="${escapeHtmlAttr(newsLink)}" target="_blank" rel="noopener noreferrer" class="inline-block mt-1 text-[10px] font-mono font-bold text-[#10B981] hover:underline">Buka Berita →</a>
         </div>
       </div>
       ` : ""}
@@ -645,7 +807,9 @@ function renderRekomendasiScalping(state, isLocked, syncedList) {
     return;
   }
 
-  let allSignals = Array.isArray(syncedList) ? syncedList.slice() : sinkronisasiSinyalScalpingTerkunci(extractIncomingScalpSignals(state));
+  let allSignals = Array.isArray(syncedList)
+    ? syncedList.slice()
+    : sinkronisasiSinyalScalpingTerkunci(extractIncomingScalpSignals(state));
 
   const picks = allSignals.slice(0, 3);
 
@@ -668,12 +832,26 @@ function renderRekomendasiScalping(state, isLocked, syncedList) {
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         ${picks.map((p) => {
           const live = Number(p.harga_live || p.harga_close || 0);
+          const entry = Number(p.entry || live || 0);
           const tp = Number(p.target_tp || 0);
+          const sl = Number(p.cut_loss || 0);
           const pct = parseFloat(p.change_pct ?? p.persen_live ?? p.persen_harian ?? 0);
-          const winrate = hitungWinrateScalpEstimasi(p);
-    
+
+          const miniChartHtml = buatChartLineScalpingSVG({
+            ticker: p.ticker,
+            signal: p,
+            live,
+            entry,
+            tp,
+            sl,
+            changePct: pct,
+            isLocked,
+            compact: true,
+            suffix: "pick"
+          });
+
           return `
-            <div onclick="toggleScalpDetail('${escHtml(p.ticker)}')" class="cursor-pointer bg-[#12151A] hover:bg-[#161B22] border border-[#2A303C] hover:border-[#D4AF6A]/50 rounded-xl p-3.5 transition">
+            <div onclick="toggleScalpDetail('${escHtml(p.ticker)}')" class="cursor-pointer bg-[#12151A] hover:bg-[#161B22] border border-[#2A303C] hover:border-[#D4AF6A]/50 rounded-xl p-3.5 transition space-y-2.5">
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2.5 min-w-0">
                   ${renderLogoEmitenScalp(p)}
@@ -681,12 +859,10 @@ function renderRekomendasiScalping(state, isLocked, syncedList) {
                 </div>
                 <span class="text-xs font-mono font-bold ${pct >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span>
               </div>
-              <div class="flex items-center justify-between text-xs font-mono text-slate-400 mt-2 tabular-nums">
+              ${miniChartHtml}
+              <div class="flex items-center justify-between text-xs font-mono text-slate-400 tabular-nums">
                 <span>Live: <strong class="text-white">${formatAngkaLokal(live)}</strong></span>
                 <span>TP: <strong class="text-[#10B981]">${isLocked ? "PRO" : formatAngkaLokal(tp)}</strong></span>
-              </div>
-              <div class="mt-2 pt-2 border-t border-[#2A303C]/70 flex items-center justify-between text-[10px] font-mono">
-                <span class="text-[#10B981] font-bold">READY</span>
               </div>
             </div>
           `;
