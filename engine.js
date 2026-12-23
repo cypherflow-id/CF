@@ -13,9 +13,9 @@
   const PUBLIC_BPJS_NODE = (process.env.PUBLIC_BPJS_NODE || "bpjs_signals").trim().replace(/^\/+|\/+$/g, "");
   const ADMIN_BPJS_NODE = (process.env.ADMIN_BPJS_NODE || "admin_bpjs_signals").trim().replace(/^\/+|\/+$/g, "");
   const rawMorningMin = Number(process.env.MORNING_MIN_SCORE);
-  const MORNING_MIN_SCORE = Math.max(65, Math.min(100, Number.isFinite(rawMorningMin) && rawMorningMin > 0 ? rawMorningMin : 95));
+  const MORNING_MIN_SCORE = Math.max(65, Math.min(100, Number.isFinite(rawMorningMin) && rawMorningMin > 0 ? rawMorningMin : 80));
   const rawMorningPrio = Number(process.env.MORNING_PRIORITY_SCORE);
-  const MORNING_PRIORITY_SCORE = Math.max(MORNING_MIN_SCORE, Math.min(100, Number.isFinite(rawMorningPrio) && rawMorningPrio > 0 ? rawMorningPrio : 98));
+  const MORNING_PRIORITY_SCORE = Math.max(MORNING_MIN_SCORE, Math.min(100, Number.isFinite(rawMorningPrio) && rawMorningPrio > 0 ? rawMorningPrio : 85));
 
   const PUBLIC_SCORE_FIELDS = [
     "score_sinyal", "skor_multibagger", "confidence", "confidence_score",
