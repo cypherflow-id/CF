@@ -20,13 +20,45 @@ FIREBASE_LEGACY_SECRET = (
     os.environ.get("FIREBASE_DB_SECRET", "") or os.environ.get("FIREBASE_AUTH", "")
 ).strip()
 
+# Node terpisah: publik (tanpa skor) vs admin (skor lengkap)
+PUBLIC_BPJS_NODE = os.environ.get("PUBLIC_BPJS_NODE", "bpjs_signals").strip().strip("/")
+ADMIN_BPJS_NODE = os.environ.get("ADMIN_BPJS_NODE", "admin_bpjs_signals").strip().strip("/")
+
 # Opsional: Endpoint Order Book Sekuritas / Aggregator jika tersedia di GitHub Secrets
 OB_API_URL = (os.environ.get("OB_API_URL", "") or os.environ.get("ORDERBOOK_API_URL", "")).strip()
 OB_COOKIE = (os.environ.get("OB_COOKIE", "") or os.environ.get("ORDERBOOK_API_TOKEN", "")).strip()
 SCHEDULE_CRON = os.environ.get("SCHEDULE_CRON", "").strip()
 IS_MANUAL = os.environ.get("IS_MANUAL", "false").strip().lower() == "true"
-MIN_HIGH_SCORE = max(65, min(95, int(os.environ.get("MIN_SIGNAL_SCORE", "70") or 70)))
-MIN_OB_SCORE = max(50, min(90, int(os.environ.get("MIN_OB_SCORE", "60") or 60)))
+
+# Baca aturan baru Morning (fallback ke 95 / 98 bila env belum diisi)
+MIN_HIGH_SCORE = max(
+    65,
+    min(100, int(float(os.environ.get("MORNING_MIN_SCORE") or os.environ.get("MIN_SIGNAL_SCORE") or 95))),
+)
+MIN_PRIORITY_SCORE = max(
+    MIN_HIGH_SCORE,
+    min(100, int(float(os.environ.get("MORNING_PRIORITY_SCORE") or 98))),
+)
+MIN_OB_SCORE = max(50, min(100, int(float(os.environ.get("MIN_OB_SCORE", "60") or 60))))
+
+# Daftar field skor yang tidak boleh ada di node publik (user)
+PUBLIC_SCORE_FIELDS = {
+    "score_sinyal",
+    "skor_multibagger",
+    "confidence",
+    "confidence_score",
+    "skor",
+    "score",
+    "probabilitas",
+    "probabilitas_label",
+    "winrate_est",
+    "skor_broksum",
+    "skor_orderbook",
+    "skor_ob",
+    "skor_final",
+    "orderbook_score",
+    "ob_score",
+}
 
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -53,15 +85,24 @@ def format_jam_wib(dt: datetime = None) -> str:
     return f"{d.hour:02d}.{d.minute:02d} WIB"
 
 
+def strip_public_scores(item: dict) -> dict:
+    if not isinstance(item, dict):
+        return item
+    clean = {k: v for k, v in item.items() if k not in PUBLIC_SCORE_FIELDS}
+    if isinstance(clean.get("ob_metrics"), dict):
+        clean["ob_metrics"] = {
+            k: v
+            for k, v in clean["ob_metrics"].items()
+            if k.lower() not in {"skor", "score", "skor_ob", "ob_score"}
+        }
+    return clean
+
+
 def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 
 def _sign_rs256(private_key_pem: str, message: bytes) -> bytes:
-    """
-    Tandatangani JWT RS256 menggunakan google-auth / cryptography jika tersedia,
-    atau fallback ke openssl CLI (selalu tersedia di runner Ubuntu GitHub Actions).
-    """
     try:
         from cryptography.hazmat.primitives import hashes, serialization
         from cryptography.hazmat.primitives.asymmetric import padding
@@ -107,7 +148,6 @@ def get_firebase_access_token() -> str:
     if not client_email or not private_key:
         raise ValueError("FIREBASE_SERVICE_ACCOUNT tidak memiliki client_email atau private_key.")
 
-    # Coba gunakan google.oauth2.service_account jika terpasang di environment
     try:
         from google.oauth2 import service_account
         from google.auth.transport.requests import Request as GoogleAuthRequest
@@ -247,9 +287,6 @@ def get_fraksi_bei(harga: int) -> int:
     return 1
 
 
-# =====================================================================
-# FUNGSI KONEKSI API ORDER BOOK / INTRADAY REAL-TIME
-# =====================================================================
 def _build_stockbit_url(raw_template: str, ticker: str) -> str:
     import re
     tk = ticker.upper().strip()
@@ -284,9 +321,8 @@ def _stockbit_headers(ticker: str) -> dict:
 
 
 def refresh_orderbook_session() -> bool:
-    """Dipanggil pukul 08:40 WIB untuk memastikan koneksi Firebase & Cookie Stockbit aktif."""
     try:
-        _ = fb_get("bpjs_signals/tanggal_bursa")
+        _ = fb_get(f"{PUBLIC_BPJS_NODE}/tanggal_bursa")
         if OB_API_URL and OB_COOKIE:
             test_url = _build_stockbit_url(OB_API_URL, "BBCA")
             res = requests.get(test_url, headers=_stockbit_headers("BBCA"), timeout=8)
@@ -304,10 +340,6 @@ def refresh_orderbook_session() -> bool:
 
 
 def fetch_yahoo_intraday_snapshot(ticker: str) -> dict:
-    """
-    Fallback real-time berbasis data intraday 1 menit BEI (Yahoo Finance)
-    saat ORDERBOOK_API_URL khusus sekuritas belum diisi.
-    """
     sym = f"{ticker}.JK"
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1d&interval=1m"
     res = requests.get(url, headers=BROWSER_HEADERS, timeout=10).json()
@@ -362,7 +394,6 @@ def fetch_yahoo_intraday_snapshot(ticker: str) -> dict:
     if last_px <= 0:
         last_px = int(round(float(meta.get("regularMarketPrice") or 0)))
 
-    # Estimasi papan bid/offer dari fraksi harga & tekanan HAKA/HAKI 1 menit
     tick = get_fraksi_bei(last_px or open_price or 100)
     ref_px = last_px or open_price
     bids = []
@@ -400,7 +431,6 @@ def _to_num(val, default=0.0) -> float:
 
 
 def fetch_orderbook_snapshot(ticker: str) -> dict:
-    """Ambil data Order Book asli dari Stockbit Web + metrik intraday pendukung."""
     base = {
         "has_live_ob": False,
         "sumber_ob": "est.",
@@ -487,16 +517,14 @@ def fetch_orderbook_snapshot(ticker: str) -> dict:
 
     return base
 
-# =====================================================================
-# RUMUS SKORING ORDER BOOK (0 - 100)
-# =====================================================================
+
 def hitung_skor_orderbook(ob: dict, harga_open: int):
     bids = ob.get("bids", [])[:5]
     offers = ob.get("offers", [])[:5]
 
     total_bid_lot = sum(b.get("lot", 0) for b in bids)
-    total_offer_lot = max(1, sum(o.get("lot", 0) for o in offers))
-    r_bo = total_bid_lot / total_offer_lot
+    total_offer_lot = sum(o.get("lot", 0) for o in offers)
+    r_bo = (total_bid_lot / max(1, total_offer_lot)) if (total_bid_lot > 0 or total_offer_lot > 0) else 0.0
 
     # 1. Bid-to-Offer Balance & Anti-Fake Bid (Maks 30, penalti -15)
     max_single_bid = max((b.get("lot", 0) for b in bids), default=0)
@@ -527,7 +555,7 @@ def hitung_skor_orderbook(ob: dict, harga_open: int):
     haka = ob.get("haka_vol", 0)
     haki = ob.get("haki_vol", 0)
     total_trade = haka + haki
-    h_ratio = (haka / total_trade) if total_trade > 0 else 0.55
+    h_ratio = (haka / total_trade) if total_trade > 0 else 0.50
     last_price = ob.get("last_price", 0)
 
     if h_ratio >= 0.68 and last_price >= harga_open:
@@ -549,21 +577,23 @@ def hitung_skor_orderbook(ob: dict, harga_open: int):
     skor_ob = max(0, min(100, s_ratio + s_wall + s_haka + s_refill))
     metrics = {
         "iep": ob.get("iep", 0),
-        "bid_offer_ratio": round(r_bo, 2),
+        "bid_offer_ratio": round(r_bo, 2) if r_bo > 0 else 0,
+        "total_bid_lot": total_bid_lot,
+        "total_offer_lot": total_offer_lot,
         "offer_wall_min": round(w_offer, 2),
         "haka_ratio_90s": round(h_ratio * 100, 1),
+        "haka_pct": round(h_ratio * 100, 1),
         "fake_bid_flag": fake_bid,
         "ringkasan_ob": (
             f"Bid/Offer {round(r_bo, 2)}x, wall {round(w_offer, 1)}m, "
             f"HAKA {round(h_ratio * 100, 1)}% (90d)."
+            if r_bo > 0
+            else "Menunggu data antrean Bid/Offer live dari bursa."
         ),
     }
     return skor_ob, metrics
 
 
-# =====================================================================
-# MODE 1: WARMUP (08:40 WIB)
-# =====================================================================
 def run_warmup():
     print("=== MODE WARMUP MORNING FLOW 08:40 WIB ===")
     news_guard = fb_get("bpjs_news") or {}
@@ -574,53 +604,63 @@ def run_warmup():
     fb_patch("bpjs_meta", {"last_ob_warmup": now_wib().isoformat()})
 
 
-# =====================================================================
-# MODE 2: WATCHER PRE-OPENING & 90 DETIK OPENING (08:54 - 09:01:30 WIB)
-# =====================================================================
 def run_watcher():
-    print("=== MODE WATCHER ORDER BOOK MORNING FLOW ===")
+    print("=== MODE WATCHER ORDER BOOK MORNING FLOW (LOCKED UPDATE-ONLY) ===")
     news_guard = fb_get("bpjs_news") or {}
     if False and news_guard.get("shock_halt") is True:
         print("Macro Risk Guard AKTIF. Membatalkan watcher pagi.")
         return
 
-    data = fb_get("bpjs_signals") or {}
+    data = fb_get(PUBLIC_BPJS_NODE) or {}
     daftar_sinyal = data.get("daftar_sinyal", [])
     tgl_bursa = data.get("tanggal_bursa", "")
     if not daftar_sinyal:
-        print("Tidak ada daftar_sinyal di Firebase.")
+        print(f"Tidak ada daftar_sinyal di Firebase ({PUBLIC_BPJS_NODE}).")
         return
+
+    # Baca node ADMIN (abaikan bila tanggal_bursa berbeda dengan data publik hari ini)
+    admin_data = fb_get(ADMIN_BPJS_NODE) or {}
+    if admin_data.get("tanggal_bursa") and tgl_bursa and admin_data.get("tanggal_bursa") != tgl_bursa:
+        admin_raw_list = []
+    else:
+        admin_raw_list = admin_data.get("daftar_sinyal") or []
+
+    admin_by_ticker = {
+        str(x["ticker"]).upper().strip(): x
+        for x in admin_raw_list
+        if isinstance(x, dict) and x.get("ticker")
+    }
 
     radar_statuses = {"WATCHLIST PAGI", "RADAR PRE-OPEN"}
     now = now_wib()
     in_scheduled_morning_window = (now.hour == 8 and now.minute >= 50) or (now.hour == 9 and now.minute <= 3)
 
     if in_scheduled_morning_window and not IS_MANUAL:
-        # Tunggu sampai tepat 08:55:00 WIB jika cron mulai pukul 08:54
         while now_wib().hour == 8 and now_wib().minute < 55:
             time.sleep(1)
 
-        # FASE A: Pantau Pre-Opening IEP (08:55:00 - 08:59:50 WIB)
-        print("Fase A: Memantau Pre-Opening IEP...")
+        # FASE A: Pantau Pre-Opening IEP (08:55 - 08:59:50 WIB) — HANYA ubah label gap
+        print("Fase A: Memantau Pre-Opening IEP (sinyal tetap terkunci)...")
         while True:
             t = now_wib()
             if t.hour >= 9:
                 break
 
             for idx, item in enumerate(daftar_sinyal):
-                if not item or item.get("sinyal") not in radar_statuses:
+                if not item or str(item.get("sinyal") or "").upper() not in radar_statuses:
                     continue
 
                 ob = fetch_orderbook_snapshot(item["ticker"])
                 iep = ob.get("iep", 0)
-                if iep > 0 and iep > item.get("max_beli_pagi", 0):
-                    item["sinyal"] = "GAP MELEBIHI AREA"
-                    item["status_ready"] = "WAIT"
-                    item["status_gap"] = f"GAP UP (IEP {iep} > Area Pantau {item['max_beli_pagi']})"
-                    item["status_live_tpsl"] = "GAP MELEBIHI AREA"
-                    item["probabilitas_label"] = "FILTERED (GAP UP)"
-                    fb_patch(f"bpjs_signals/daftar_sinyal/{idx}", item)
-                    print(f"[{item['ticker']}] Terdeteksi Gap Up di Pre-Opening -> GAP MELEBIHI AREA")
+                max_beli = int(item.get("max_beli_pagi") or 0)
+                if iep > 0 and max_beli > 0 and iep > max_beli:
+                    patch_a = {
+                        "status_gap": f"GAP UP (IEP {iep} > Area Pantau {max_beli})",
+                        "ob_label": "PANTAU • GAP UP PRE-OPEN",
+                    }
+                    item.update(patch_a)
+                    fb_patch(f"{PUBLIC_BPJS_NODE}/daftar_sinyal/{idx}", patch_a)
+                    print(f"[{item['ticker']}] IEP > Area Pantau -> label diperbarui (sinyal tetap terkunci)")
 
             time.sleep(10)
 
@@ -631,129 +671,226 @@ def run_watcher():
 
         while now_wib() < end_watch:
             for item in daftar_sinyal:
-                if item and item.get("sinyal") in radar_statuses:
+                if item and str(item.get("sinyal") or "").upper() in radar_statuses:
                     latest_ob[item["ticker"]] = fetch_orderbook_snapshot(item["ticker"])
             time.sleep(4)
     else:
-        print("Menjalankan evaluasi langsung (single-pass) untuk daftar RADAR PRE-OPEN...")
+        print("Menjalankan evaluasi langsung (single-pass) untuk daftar Morning terkunci...")
         latest_ob = {}
 
-   # FASE C: Hitung Skor Final & Update Firebase
-    print("Fase C: Menghitung skor final Morning Flow...")
+    # FASE C: Update-Only OB & Live Price (TIDAK menghapus / mengubah status_ready / Pantau / Res / Risiko)
+    print("Fase C: Memperbarui Order Book (publik tanpa skor, admin dengan skor)...")
     any_updated = False
+    ts_now = now_wib().isoformat()
     jam_sync_wib = format_jam_wib()
+    admin_updated_list = [dict(x) for x in admin_raw_list if isinstance(x, dict)]
+    admin_idx_by_ticker = {
+        str(x["ticker"]).upper().strip(): i
+        for i, x in enumerate(admin_updated_list)
+        if x.get("ticker")
+    }
 
     for idx, item in enumerate(daftar_sinyal):
-        if not item:
+        if not item or not item.get("ticker"):
             continue
+        ticker = str(item["ticker"]).upper().strip()
         sinyal_now = str(item.get("sinyal") or "").upper()
-        has_ob_data = item.get("skor_orderbook") is not None and bool(item.get("ob_metrics"))
-        if sinyal_now not in radar_statuses and not (sinyal_now == "MORNING FLOW" and not has_ob_data):
+        already_checked = bool(item.get("ob_checked")) or (
+            item.get("skor_orderbook") is not None and bool(item.get("ob_metrics"))
+        )
+        if sinyal_now not in radar_statuses and not (sinyal_now == "MORNING FLOW" and not already_checked):
             continue
-        ticker = item["ticker"]
+
         ob = latest_ob.get(ticker) or fetch_orderbook_snapshot(ticker)
-        harga_close = int(item.get("harga_close", 0))
+        harga_close = int(item.get("harga_close") or 0)
         harga_open = int(ob.get("open_price") or ob.get("last_price") or harga_close)
         last_px = int(ob.get("last_price") or harga_open)
+        max_beli = int(item.get("max_beli_pagi") or harga_close)
+        cut_loss = int(item.get("cut_loss") or 0)
 
         persen_live = (
             round(((last_px - harga_close) / harga_close) * 100, 2)
             if harga_close > 0 and last_px > 0
             else item.get("persen_live", 0)
         )
+        gap_pct = (
+            round(((harga_open - harga_close) / harga_close) * 100, 2)
+            if harga_close > 0 and harga_open > 0
+            else 0
+        )
 
-        item["harga_open"] = harga_open
-        item["harga_live"] = last_px
-        item["harga"] = last_px
-        item["price"] = last_px
-        item["last_price"] = last_px
-        item["harga_sekarang"] = last_px
-        item["persen_live"] = persen_live
-        item["live_updated_wib"] = jam_sync_wib
+        # Ambil skor awal dari node ADMIN (tidak jatuh ke 78)
+        adm_prev = admin_by_ticker.get(ticker, {})
+        skor_broksum = int(
+            round(
+                float(
+                    adm_prev.get("skor_broksum")
+                    or adm_prev.get("score_sinyal")
+                    or item.get("skor_broksum")
+                    or item.get("score_sinyal")
+                    or 0
+                )
+            )
+        )
+        skor_ob, ob_metrics = hitung_skor_orderbook(ob, harga_open)
+        skor_final = round((0.45 * skor_broksum) + (0.55 * skor_ob)) if skor_broksum > 0 else skor_ob
 
-        if harga_open > int(item.get("max_beli_pagi", harga_close)):
-            item["sinyal"] = "GAP MELEBIHI AREA"
-            item["status_ready"] = "WAIT"
-            item["status_gap"] = f"GAP UP SAAT OPEN ({harga_open} > {item['max_beli_pagi']})"
-            item["status_live_tpsl"] = "GAP MELEBIHI AREA"
-            item["probabilitas_label"] = "FILTERED (GAP UP)"
-        elif harga_open <= int(item.get("cut_loss", 0)):
-            item["sinyal"] = "FILTER OB DITAHAN"
-            item["status_ready"] = "WAIT"
-            item["status_gap"] = "MENYENTUH BATAS RISIKO SAAT OPEN"
-            item["status_live_tpsl"] = "FILTER OB DITAHAN"
-            item["probabilitas_label"] = "FILTERED (RISK)"
+        haka_vol = int(ob.get("haka_vol", 0))
+        haki_vol = int(ob.get("haki_vol", 0))
+        total_flow = haka_vol + haki_vol
+        haka_pct = round((haka_vol / total_flow) * 100) if total_flow > 0 else 50
+        haki_pct = 100 - haka_pct
+        is_live_sb = bool(ob.get("has_live_ob"))
+
+        # Label status tanpa angka skor & tanpa menghapus sinyal terkunci
+        if harga_open > max_beli and max_beli > 0:
+            status_gap = "GAP MELEBIHI AREA"
+            status_live_tpsl = item.get("status_live_tpsl") or "LIVE MARKET"
+            admin_gap_note = f"GAP UP ({harga_open} > {max_beli})"
+        elif cut_loss > 0 and harga_open > 0 and harga_open <= cut_loss:
+            status_gap = "MENYENTUH BATAS RISIKO SAAT OPEN"
+            status_live_tpsl = "BATAS RISIKO"
+            admin_gap_note = status_gap
         else:
-            skor_ob, ob_metrics = hitung_skor_orderbook(ob, harga_open)
-            skor_broksum = int(item.get("skor_broksum") or item.get("score_sinyal") or 78)
-            skor_final = round((0.45 * skor_broksum) + (0.55 * skor_ob))
+            status_gap = "DALAM AREA PANTAU"
+            status_live_tpsl = item.get("status_live_tpsl") or "LIVE MARKET"
+            admin_gap_note = "DALAM AREA PANTAU"
 
-            haka_vol = int(ob.get("haka_vol", 0))
-            haki_vol = int(ob.get("haki_vol", 0))
-            total_flow = haka_vol + haki_vol
-            haka_pct = round((haka_vol / total_flow) * 100) if total_flow > 0 else 50
-            haki_pct = 100 - haka_pct
-            is_live_sb = bool(ob.get("has_live_ob"))
+        if not is_live_sb:
+            ob_konfirmasi = "OB_EST"
+            ob_label = f"OB EST. • HAKA {haka_pct}%" if total_flow > 0 else "OB BELUM TERSEDIA"
+        elif skor_ob >= MIN_OB_SCORE:
+            ob_konfirmasi = "TERKONFIRMASI"
+            ob_label = f"TERKONFIRMASI • HAKA {haka_pct}%"
+        else:
+            ob_konfirmasi = "LEMAH"
+            ob_label = f"OB LEMAH • HAKA {haka_pct}%"
 
-            item["skor_broksum"] = skor_broksum
-            item["skor_orderbook"] = skor_ob
-            item["skor_final"] = skor_final
-            item["score_sinyal"] = skor_final
-            item["ob_metrics"] = ob_metrics
-            item["haka_vol"] = haka_vol
-            item["haki_vol"] = haki_vol
-            item["haka_pct"] = haka_pct
-            item["haki_pct"] = haki_pct
-            item["dominasi_top3"] = haka_pct if total_flow > 0 else item.get("dominasi_top3", 50)
-            item["ob_dominan"] = "HAKA" if haka_pct >= 58 else ("HAKI" if haki_pct >= 55 else "NETRAL")
-            item["ob_konfirmasi"] = "TERKONFIRMASI" if (skor_final >= MIN_HIGH_SCORE and skor_ob >= MIN_OB_SCORE) else "DITAHAN"
-            item["ob_label"] = f"{'TERKONFIRMASI' if skor_final >= MIN_HIGH_SCORE else 'PANTAU OB'} • HAKA {haka_pct}%"
-            item["ob_updated_wib"] = jam_sync_wib
-            item["sumber_ob"] = ob.get("sumber_ob", "STOCKBIT LIVE" if is_live_sb else "est.")
-            item["sumber_data"] = "stockbit" if is_live_sb else "est."
-            item["detail_sumber"] = {
+        # Pertahankan status prioritas yang sudah dikunci engine.js
+        is_priority_locked = (
+            bool(adm_prev["is_priority"])
+            if "is_priority" in adm_prev
+            else (
+                bool(item["is_priority"])
+                if "is_priority" in item
+                else (skor_broksum >= MIN_PRIORITY_SCORE)
+            )
+        )
+
+        # Public patch: TANPA field skor apa pun, TANPA ubah Pantau/Res/Risiko/READY/is_priority
+        ob_metrics_public = {
+            **ob_metrics,
+            "note": ob_metrics["ringkasan_ob"],
+            "updated_at": ts_now,
+        }
+        public_patch = {
+            "sinyal": "MORNING FLOW",
+            "status_ready": "READY",
+            "is_priority": is_priority_locked,
+            "ob_checked": True,
+            "has_live_ob": is_live_sb,
+            "harga_open": harga_open,
+            "harga_live": last_px,
+            "harga": last_px,
+            "price": last_px,
+            "last_price": last_px,
+            "harga_sekarang": last_px,
+            "persen_live": persen_live,
+            "selisih_gap_persen": gap_pct,
+            "live_updated_wib": jam_sync_wib,
+            "status_gap": status_gap,
+            "status_live_tpsl": status_live_tpsl,
+            "ob_metrics": ob_metrics_public,
+            "ob_ratio": ob_metrics["bid_offer_ratio"],
+            "total_bid_lot": ob_metrics["total_bid_lot"],
+            "total_offer_lot": ob_metrics["total_offer_lot"],
+            "ob_note": ob_metrics["ringkasan_ob"],
+            "haka_vol": haka_vol,
+            "haki_vol": haki_vol,
+            "haka_pct": haka_pct,
+            "haki_pct": haki_pct,
+            "dominasi_top3": haka_pct if total_flow > 0 else item.get("dominasi_top3", 50),
+            "ob_dominan": "HAKA" if haka_pct >= 58 else ("HAKI" if haki_pct >= 55 else "NETRAL"),
+            "ob_konfirmasi": ob_konfirmasi,
+            "ob_label": ob_label,
+            "ob_updated_wib": jam_sync_wib,
+            "ob_updated_at": ts_now,
+            "sumber_ob": ob.get("sumber_ob", "STOCKBIT LIVE" if is_live_sb else "est."),
+            "sumber_data": "stockbit" if is_live_sb else "est.",
+            "detail_sumber": {
                 "harga": "publik",
                 "volume": "publik",
                 "gap": "publik",
                 "orderbook": "stockbit" if is_live_sb else "est.",
                 "haka": "stockbit" if is_live_sb else "est.",
                 "broksum": "est.",
-            }
-            if skor_final >= MIN_HIGH_SCORE and skor_ob >= MIN_OB_SCORE:
-                item["sinyal"] = "MORNING FLOW"
-                item["status_ready"] = "READY"
-                item["probabilitas_label"] = f"READY • SCORE {skor_final}/100"
-                item["status_gap"] = "LAYAK BELI"
-                item["status_live_tpsl"] = "LIVE MARKET"
-            elif skor_final >= 65:
-                item["sinyal"] = "WATCHLIST"
-                item["status_ready"] = "WAIT"
-                item["probabilitas_label"] = f"WATCHLIST OB ({skor_final}/100)"
-                item["status_gap"] = f"PANTAU OB ({skor_ob}/100)"
-                item["status_live_tpsl"] = "LIVE MARKET"
-            else:
-                item["sinyal"] = "FILTER OB DITAHAN"
-                item["status_ready"] = "WAIT"
-                item["probabilitas_label"] = f"FILTERED OB ({skor_ob}/100)"
-                item["status_gap"] = f"SKOR OB RENDAH ({skor_ob}/100)"
-                item["status_live_tpsl"] = "FILTER OB DITAHAN"
+            },
+            # Bersihkan sisa field skor lama di node publik
+            **{k: None for k in PUBLIC_SCORE_FIELDS},
+        }
 
-        fb_patch(f"bpjs_signals/daftar_sinyal/{idx}", item)
+        fb_patch(f"{PUBLIC_BPJS_NODE}/daftar_sinyal/{idx}", public_patch)
+
+        clean_merged = strip_public_scores({**item, **{k: v for k, v in public_patch.items() if v is not None}})
+        daftar_sinyal[idx] = clean_merged
+
+        # Update node ADMIN dengan skor lengkap
+        admin_entry = {
+            **(adm_prev if adm_prev else item),
+            **{k: v for k, v in public_patch.items() if k not in PUBLIC_SCORE_FIELDS},
+            "skor_broksum": skor_broksum,
+            "skor_orderbook": skor_ob,
+            "skor_final": skor_final,
+            "score_sinyal": skor_broksum if skor_broksum > 0 else skor_final,
+            "tier": "PRIORITY" if is_priority_locked else ("READY" if skor_broksum >= MIN_HIGH_SCORE else "BELOW_MIN"),
+            "admin_gap_note": admin_gap_note,
+            "probabilitas_label": f"BROKSUM {skor_broksum} | OB {skor_ob} | FINAL {skor_final}/100",
+        }
+        if ticker in admin_idx_by_ticker:
+            admin_updated_list[admin_idx_by_ticker[ticker]] = admin_entry
+        else:
+            admin_idx_by_ticker[ticker] = len(admin_updated_list)
+            admin_updated_list.append(admin_entry)
+
         any_updated = True
-        print(f"[{ticker}] Status akhir: {item['sinyal']} | Skor Final: {item.get('skor_final', 0)}")
+        print(
+            f"[{ticker}] Terkunci READY | OB: {ob_label} | "
+            f"Admin Skor -> Broksum: {skor_broksum}, OB: {skor_ob}, Final: {skor_final}"
+        )
 
-    ts_now = now_wib().isoformat()
+    # Patch metadata PUBLIK (tanpa angka ambang skor)
     fb_patch(
-        "bpjs_signals",
+        PUBLIC_BPJS_NODE,
         {
             "updated_at": ts_now,
             "live_price_updated_at": ts_now,
-            "min_score_required": MIN_HIGH_SCORE,
-            "filter_policy": f"READY_AND_SCORE_{MIN_HIGH_SCORE}_PLUS",
+            "locked": True,
+            "ob_checked_at": ts_now,
+            "min_score_required": None,
+            "filter_policy": None,
         },
     )
+
+    # Simpan skor & audit lengkap HANYA di node ADMIN
+    if any_updated:
+        fb_patch(
+            ADMIN_BPJS_NODE,
+            {
+                "tanggal_bursa": tgl_bursa,
+                "updated_at": ts_now,
+                "locked": True,
+                "ob_checked_at": ts_now,
+                "min_score_required": MIN_HIGH_SCORE,
+                "priority_score_required": MIN_PRIORITY_SCORE,
+                "min_ob_score_required": MIN_OB_SCORE,
+                "filter_policy": f"MORNING_MIN_{MIN_HIGH_SCORE}_PRIORITY_{MIN_PRIORITY_SCORE}",
+                "daftar_sinyal": admin_updated_list,
+            },
+        )
+
     fb_patch("bpjs_meta", {"last_ob_watch": ts_now})
 
+    # Sinkronisasi bpjs_history versi BERSIH (tanpa skor)
     if any_updated and tgl_bursa:
         try:
             hist_node = fb_get(f"bpjs_history/{tgl_bursa}") or {}
@@ -761,12 +898,13 @@ def run_watcher():
                 x for x in (hist_node.get("daftar_sinyal") or [])
                 if isinstance(x, dict) and x.get("tipe_sinyal") == "SCALPING"
             ]
+            clean_morning_hist = [strip_public_scores(x) for x in daftar_sinyal if isinstance(x, dict)]
             fb_patch(
                 f"bpjs_history/{tgl_bursa}",
                 {
                     "tanggal_bursa": tgl_bursa,
                     "updated_at": ts_now,
-                    "daftar_sinyal": [*daftar_sinyal, *preserved_scalp],
+                    "daftar_sinyal": [*clean_morning_hist, *preserved_scalp],
                 },
             )
         except Exception as e:
@@ -792,7 +930,7 @@ if __name__ == "__main__":
     )
     print(
         f"Start Morning OB Worker (CypherFlow) | WIB: {format_waktu_log_wib()} | "
-        f"Auth: {auth_label} | MinScore: {MIN_HIGH_SCORE} | MinOB: {MIN_OB_SCORE}"
+        f"Auth: {auth_label} | MinMorning: {MIN_HIGH_SCORE} | Priority: {MIN_PRIORITY_SCORE} | MinOB: {MIN_OB_SCORE}"
     )
 
     parser = argparse.ArgumentParser()
