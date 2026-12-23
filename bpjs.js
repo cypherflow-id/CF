@@ -10,9 +10,9 @@
    ============================================================================ */
 
 (function () {
-  const BPJS_MIN_CONFIDENCE = 95;
-const BPJS_PRIORITY_CONFIDENCE = 98;
-const MORNING_VAULT_STORAGE_KEY = "cypherflow_locked_morning_v95";
+const BPJS_MIN_CONFIDENCE = 80;
+const BPJS_PRIORITY_CONFIDENCE = 85;
+const MORNING_VAULT_STORAGE_KEY = "cypherflow_locked_morning_v80";
 const MORNING_SCORE_FIELDS = [
   "score_sinyal",
   "skor_multibagger",
@@ -98,8 +98,13 @@ function sinkronisasiMorningTerkunci(appObj) {
     toArraySafe(appObj && (appObj.kandidat_20 || appObj.funnel_tahap1)).length > 0
   );
 
-  // Reset HANYA jika tanggal bursa baru benar-benar masuk (mencegah wipe kosong mendadak)
-  if (vault.lockKey !== lockKey && (rawList.length > 0 || hasNewDayMeta)) {
+  const vaultCount = Object.keys(vault.items || {}).length;
+
+  // Reset jika tanggal bursa baru masuk, ATAU vault hari ini terlanjur terkunci kosong padahal data baru tersedia
+  if (
+    (vault.lockKey !== lockKey && (rawList.length > 0 || hasNewDayMeta)) ||
+    (vault.lockKey === lockKey && vaultCount === 0 && rawList.length > 0)
+  ) {
     vault = { lockKey, isLockedForDay: false, items: {} };
   }
 
@@ -112,7 +117,8 @@ function sinkronisasiMorningTerkunci(appObj) {
       cleanItem.is_priority = Boolean(ev.isPriority);
       vault.items[cleanItem.ticker] = cleanItem;
     });
-    if (rawList.length > 0 || (appObj && appObj.locked === true)) {
+    // Kunci HANYA jika minimal 1 emiten lolos (jangan kunci vault kosong)
+    if (Object.keys(vault.items).length > 0) {
       vault.isLockedForDay = true;
     }
   } else {
