@@ -8,7 +8,36 @@
   const CUSTOM_GROQ_MODEL = (process.env.GROQ_MODEL || "qwen/qwen3.8-27b,openai/gpt-oss-20b,openai/gpt-oss-120b").trim();
   const OB_API_URL = (process.env.OB_API_URL || "").trim();
   const OB_COOKIE = (process.env.OB_COOKIE || "").trim();
-  const MIN_HIGH_SCORE = Math.max(65, Math.min(95, Number(process.env.MIN_SIGNAL_SCORE || 70)));
+  const rawMinSignal = Number(process.env.MIN_SIGNAL_SCORE);
+  const MIN_HIGH_SCORE = Math.max(65, Math.min(95, Number.isFinite(rawMinSignal) && rawMinSignal > 0 ? rawMinSignal : 70));
+  const PUBLIC_BPJS_NODE = (process.env.PUBLIC_BPJS_NODE || "bpjs_signals").trim().replace(/^\/+|\/+$/g, "");
+  const ADMIN_BPJS_NODE = (process.env.ADMIN_BPJS_NODE || "admin_bpjs_signals").trim().replace(/^\/+|\/+$/g, "");
+  const rawMorningMin = Number(process.env.MORNING_MIN_SCORE);
+  const MORNING_MIN_SCORE = Math.max(65, Math.min(100, Number.isFinite(rawMorningMin) && rawMorningMin > 0 ? rawMorningMin : 95));
+  const rawMorningPrio = Number(process.env.MORNING_PRIORITY_SCORE);
+  const MORNING_PRIORITY_SCORE = Math.max(MORNING_MIN_SCORE, Math.min(100, Number.isFinite(rawMorningPrio) && rawMorningPrio > 0 ? rawMorningPrio : 98));
+
+  const PUBLIC_SCORE_FIELDS = [
+    "score_sinyal", "skor_multibagger", "confidence", "confidence_score",
+    "skor", "score", "probabilitas", "probabilitas_label", "winrate_est",
+    "skor_broksum", "skor_orderbook", "skor_ob", "skor_final",
+    "orderbook_score", "ob_score", "alasan_admin",
+    "is_priority", "tier", "min_score_required", "priority_score_required", "filter_policy"
+  ];
+function stripPublicScores(item) {
+  if (!item || typeof item !== "object") return item;
+  const clean = { ...item };
+  for (const k of PUBLIC_SCORE_FIELDS) delete clean[k];
+  if (clean.ob_metrics && typeof clean.ob_metrics === "object") {
+    clean.ob_metrics = { ...clean.ob_metrics };
+    for (const k of Object.keys(clean.ob_metrics)) {
+      if (["skor", "score", "skor_ob", "ob_score"].includes(k.toLowerCase())) {
+        delete clean.ob_metrics[k];
+      }
+    }
+  }
+  return clean;
+}
 
   const BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -798,7 +827,7 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
     if (relatedNews && relatedNews.dampak !== "GUNCANGAN") scoreExtra += 2;
     scoreExtra = Math.min(15, scoreExtra);
 
-    const calcScore = Math.min(99, Math.round(scoreDom + scoreVol + scoreMom + scoreExtra));
+    const calcScore = Math.min(100, Math.round(scoreDom + scoreVol + scoreMom + scoreExtra));
     const hasPostObComposite = Number(cand.skor_final || 0) > 0;
     const totalScore = hasPostObComposite ? Math.round(Number(cand.skor_final)) : calcScore;
 
@@ -809,7 +838,8 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
 
     const gapOk = openPx > 1 ? openPx <= maxEntry : String(cand.status_gap || "") !== "LEWATI GAP";
     const liveOk = !isRejectedByOb && !isDowngradedByOb && String(cand.status_live_tpsl || "") !== "HIT SL" && String(cand.status_live_tpsl || "") !== "BATAS RISIKO";
-    const isReady = px >= 50 && totalScore >= MIN_HIGH_SCORE && adRising && mfiOk && gapOk && liveOk;
+    const isReady = px >= 50 && totalScore >= MORNING_MIN_SCORE && adRising && mfiOk && gapOk && liveOk;
+    const isPriority = isReady && totalScore >= MORNING_PRIORITY_SCORE;
 
     let resolvedSinyal = isReady ? "MORNING FLOW" : "WATCHLIST";
     if (isRejectedByOb) {
@@ -837,6 +867,8 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
       status_ready: isReady ? "READY" : "WAIT",
       sinyal: resolvedSinyal,
       probabilitas_label: probLabel,
+      is_priority: isPriority,
+    tier: isPriority ? "PRIORITY" : (isReady ? "READY" : "BELOW_MIN"),
       ...(relatedNews ? { berita_terkait: relatedNews, berita_gambar: relatedNews.gambar } : {})
     };
   }
@@ -1157,12 +1189,13 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
       statusGap = openPx <= maxEntry ? "LAYAK BELI" : "LEWATI GAP";
     }
 
+    const isRejected = isRejectedByOb || statusGap === "LEWATI GAP";
     const prevStatus = String(sig.status_live_tpsl || sig.status || "").toUpperCase();
-    let statusLiveTpsl = isPreOpenWatch ? "RADAR PRE-OPEN" : (isRejectedByOb ? sinyalUpper : "MENUNGGU SESI");
+    let statusLiveTpsl = isPreOpenWatch ? "RADAR PRE-OPEN" : (isRejected ? (statusGap === "LEWATI GAP" ? "LEWATI GAP" : sinyalUpper) : "MENUNGGU SESI");
 
     if (prevStatus === "HIT TP" || prevStatus === "HIT SL") {
       statusLiveTpsl = prevStatus;
-    } else if (!isPreOpenWatch && !isRejectedByOb && (openPx >= 50 || livePx >= 50)) {
+    } else if (!isPreOpenWatch && !isRejected && (openPx >= 50 || livePx >= 50)) {
       if (tp >= 50 && (highPx >= tp || livePx >= tp)) statusLiveTpsl = "HIT TP";
       else if (sl >= 50 && ((lowPx >= 50 && lowPx <= sl) || (livePx >= 50 && livePx <= sl))) statusLiveTpsl = "HIT SL";
       else if (openPx >= 50) statusLiveTpsl = "LIVE MARKET";
@@ -1269,13 +1302,12 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
   // =========================================================================
   async function runMorningFlowScan(targetEod, macroResult, newsPool = [], forceOverwrite = false) {
     try {
-      const bpjsOld = await fbGet("bpjs_signals", 10000).catch(() => null);
-
-      const existingSignals = Array.isArray(bpjsOld?.daftar_sinyal) ? bpjsOld.daftar_sinyal.filter(Boolean) : [];
-      const hasValidExistingForEod =
-        bpjsOld?.tanggal_bursa === targetEod &&
-        existingSignals.length > 0 &&
-        existingSignals.some(s => pickValidPrice(s.harga_live, s.harga_close, s.entry) > 50);
+     const bpjsOld = await fbGet(PUBLIC_BPJS_NODE, 10000).catch(() => null);
+    const existingSignals = Array.isArray(bpjsOld?.daftar_sinyal) ? bpjsOld.daftar_sinyal.filter(Boolean) : [];
+    const hasValidExistingForEod =
+      bpjsOld?.tanggal_bursa === targetEod &&
+      existingSignals.length > 0 &&
+      (bpjsOld?.locked === true || existingSignals.some(s => pickValidPrice(s.harga_live, s.harga_close, s.entry) > 50));
 
       if (!forceOverwrite && isMorningObWatcherWindowWIB()) {
         console.log("Window 08:53–09:02 WIB aktif (Morning OB Watcher): runMorningFlowScan dilewati agar tidak menimpa hasil Order Book.");
@@ -1350,7 +1382,7 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
     const trendMap = {};
     const readyMorningList = [];
 
-    for (const cand of rawRows.slice(0, 18)) {
+    for (const cand of rawRows) {
       if (readyMorningList.length >= 6) break;
         const liveInfo = await fetchLiveStockData(cand.ticker, cand.harga_close);
         const refPx = pickValidPrice(liveInfo.harga_close, cand.harga_close, liveInfo.harga_live);
@@ -1398,12 +1430,15 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
         };
 
         const readiness = evaluateMorningReadinessAndScore(draftSignal, relatedNews);
-        if (readiness.status_ready !== "READY" || readiness.score_sinyal < MIN_HIGH_SCORE) {
+        if (readiness.status_ready !== "READY" || readiness.score_sinyal < MORNING_MIN_SCORE) {
           continue;
         }
 
         const gapIsOk = draftSignal.status_gap !== "LEWATI GAP";
         const obData = await fetchStockbitOrderbookFlow(cand.ticker, gapIsOk);
+        if (obData?.ob_konfirmasi === "DITAHAN") {
+          continue;
+        }
 
         readyMorningList.push({
           ...draftSignal,
@@ -1415,7 +1450,8 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
             ? obData.detail_sumber
             : { harga: "publik", volume: "publik", gap: "publik", orderbook: "est.", haka: "est.", broksum: "est." },
           fitur_tren: trendMap[cand.ticker] || null,
-          alasan: `[${obData ? obData.ob_label : (preOpenMode ? "RADAR OB" : "READY")} • Score ${readiness.score_sinyal}/100] AD Line naik, MFI14 ${liveInfo.mfi} (>50), RVOL ${cand.lonjakan_volume}x, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (${liveInfo.atr_pct}%, RR ${plan.risk_reward_ratio}x).`
+          alasan: `[${obData ? obData.ob_label : (preOpenMode ? "RADAR OB" : "READY")}] AD Line naik, MFI14 ${liveInfo.mfi} (>50), RVOL ${cand.lonjakan_volume}x, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (${liveInfo.atr_pct}%, RR ${plan.risk_reward_ratio}x).`,
+          alasan_admin: `[${obData ? obData.ob_label : (preOpenMode ? "RADAR OB" : "READY")} • Score ${readiness.score_sinyal}/100] AD Line naik, MFI14 ${liveInfo.mfi} (>50), RVOL ${cand.lonjakan_volume}x, ATR14 Rp ${plan.atr_value.toLocaleString("id-ID")} (${liveInfo.atr_pct}%, RR ${plan.risk_reward_ratio}x).`
         });
       }
 
@@ -1423,40 +1459,62 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
       const finalMorning = readyMorningList.slice(0, 5);
 
       if (finalMorning.length === 0) {
-        console.warn(`Morning Flow: 0 emiten lolos filter ketat READY + Score >= ${MIN_HIGH_SCORE}.`);
+        console.warn(`Morning Flow: 0 emiten lolos filter ketat READY + Score >= ${MORNING_MIN_SCORE}.`);
         return false;
       }
 
-      const alasanSeleksi = `Menyaring ${funnelTop15.length} saham likuid BEI menjadi ${finalMorning.length} kandidat Morning Flow berstatus ${preOpenMode ? "RADAR PRE-OPEN" : "READY"} dengan Confidence ≥ ${MIN_HIGH_SCORE}/100 berdasarkan dominasi beli HAKA, relative volume, dan perhitungan level ATR14 dinamis.`;
+      if (isMorningObWatcherWindowWIB()) {
+        console.log("Window 08:53–09:02 WIB aktif tepat sebelum simpan: write Morning Flow dibatalkan.");
+        return hasValidExistingForEod;
+      }
 
-     const isMacroShock = false;
-    const bpjsPayload = {
-      tanggal_bursa: targetEod,
-      updated_at: new Date().toISOString(),
-      min_score_required: MIN_HIGH_SCORE,
-      filter_policy: `READY_AND_SCORE_${MIN_HIGH_SCORE}_PLUS`,
-      block_signals: isMacroShock,
-      shock_halt: isMacroShock,
-      shock_level: isMacroShock ? "EXTREME" : "NORMAL",
-      daftar_sinyal: finalMorning,
-      funnel_tahap1: funnelTop15,
-      alasan_seleksi_ai: alasanSeleksi
-    };
+      const nowIso = new Date().toISOString();
+      const alasanSeleksiPublik = `Menyaring ${funnelTop15.length} saham likuid BEI menjadi ${finalMorning.length} kandidat Morning Flow berstatus ${preOpenMode ? "RADAR PRE-OPEN" : "READY"} berdasarkan dominasi beli, relative volume, dan level ATR14 dinamis.`;
+      const alasanSeleksiAdmin = `Seleksi Morning: ${finalMorning.length} dari ${funnelTop15.length} emiten lolos skor >= ${MORNING_MIN_SCORE} (Prioritas >= ${MORNING_PRIORITY_SCORE}).`;
+      const isMacroShock = false;
+      const publicMorning = finalMorning.map(stripPublicScores);
 
-      await fbWrite("bpjs_signals", "PUT", bpjsPayload);
+      const publicBpjsPayload = {
+        tanggal_bursa: targetEod,
+        updated_at: nowIso,
+        locked: true,
+        locked_at: nowIso,
+        block_signals: isMacroShock,
+        shock_halt: isMacroShock,
+        shock_level: isMacroShock ? "EXTREME" : "NORMAL",
+        daftar_sinyal: publicMorning,
+        funnel_tahap1: funnelTop15,
+        alasan_seleksi_ai: alasanSeleksiPublik
+      };
+      const adminBpjsPayload = {
+        tanggal_bursa: targetEod,
+        updated_at: nowIso,
+        locked: true,
+        locked_at: nowIso,
+        min_score_required: MORNING_MIN_SCORE,
+        priority_score_required: MORNING_PRIORITY_SCORE,
+        filter_policy: `MORNING_MIN_${MORNING_MIN_SCORE}_PRIORITY_${MORNING_PRIORITY_SCORE}`,
+        daftar_sinyal: finalMorning.map(x => ({ ...x, alasan: x.alasan_admin || x.alasan })),
+        funnel_tahap1: funnelTop15,
+        alasan_seleksi_ai: alasanSeleksiAdmin
+      };
 
-      // Arsipkan juga ke bpjs_history/{targetEod} sambil mempertahankan data scalping yang ada
+      await Promise.all([
+        fbWrite(PUBLIC_BPJS_NODE, "PUT", publicBpjsPayload),
+        fbWrite(ADMIN_BPJS_NODE, "PUT", adminBpjsPayload)
+      ]);
+
       const histNode = await fbGet(`bpjs_history/${targetEod}`, 8000).catch(() => null);
       const preservedScalp = Array.isArray(histNode?.daftar_sinyal)
         ? histNode.daftar_sinyal.filter(x => x && x.tipe_sinyal === "SCALPING")
         : [];
       await fbWrite(`bpjs_history/${targetEod}`, "PATCH", {
         tanggal_bursa: targetEod,
-        updated_at: new Date().toISOString(),
-        daftar_sinyal: [...finalMorning, ...preservedScalp]
+        updated_at: nowIso,
+        daftar_sinyal: [...publicMorning, ...preservedScalp]
       });
 
-      console.log(`SUKSES FIREBASE: ${finalMorning.length} sinyal Morning Flow (${preOpenMode ? "RADAR PRE-OPEN" : "READY"}, Score >= ${MIN_HIGH_SCORE}) tersimpan untuk EOD ${targetEod}.`);
+      console.log(`SUKSES FIREBASE: ${finalMorning.length} sinyal Morning Flow terkunci (Min ${MORNING_MIN_SCORE} / Prioritas ${MORNING_PRIORITY_SCORE}) untuk EOD ${targetEod}.`);
       return true;
     } catch (e) {
       console.warn("runMorningFlowScan gagal:", e.message);
@@ -1554,9 +1612,9 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
         };
 
         const readiness = evaluateIntradayReadinessAndScore(draftSignal, relatedNews);
-        if (readiness.status_ready !== "READY" || readiness.score_sinyal < MIN_HIGH_SCORE) {
-          continue;
-        }
+      if (readiness.status_ready !== "READY" || readiness.score_sinyal < MIN_HIGH_SCORE) {
+        continue;
+      }
 
         const bopFmt = Number(liveInfo.bop || 0) >= 0 ? `+${liveInfo.bop}` : `${liveInfo.bop}`;
         freshList.push({
@@ -1700,10 +1758,11 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
   // Update cepat Harga Open 09:00 WIB & Chart Intraday Real-Time untuk Morning Flow, Catalyst, & Intraday
   async function refreshIntradayLivePrices(isMarketHours, todayStr, newsPool = []) {
     try {
-      const [bpjsObj, invObj] = await Promise.all([
-        fbGet("bpjs_signals", 10000).catch(() => null),
-        fbGet("investment_signals", 10000).catch(() => null)
-      ]);
+      const [bpjsObj, adminBpjsObj, invObj] = await Promise.all([
+  fbGet(PUBLIC_BPJS_NODE, 10000).catch(() => null),
+  fbGet(ADMIN_BPJS_NODE, 10000).catch(() => null),
+  fbGet("investment_signals", 10000).catch(() => null)
+]);
 
      let updatedCount = 0;
 
@@ -1711,49 +1770,105 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
         ? bpjsObj.daftar_sinyal
         : (bpjsObj?.daftar_sinyal && typeof bpjsObj.daftar_sinyal === "object" ? Object.values(bpjsObj.daftar_sinyal) : []);
 
-      if (bpjsList.length > 0) {
-        const refreshedSignals = await mapWithConcurrency(bpjsList, 2, async (sig) => {
-          if (!sig || !sig.ticker) return sig;
-          const refFallback = pickValidPrice(sig.harga_close, sig.close, sig.entry);
-          const liveInfo = await fetchLiveStockData(sig.ticker, refFallback);
-          const patch = evaluateGapAndLiveStatus(sig, liveInfo, "morning");
-          const gapIsOk = patch.status_gap !== "LEWATI GAP";
-          const obData = await fetchStockbitOrderbookFlow(sig.ticker, gapIsOk);
-          const relatedNews = sig.berita_terkait || findRelatedNewsForTicker(sig.ticker, newsPool);
-          const merged = {
-            ...sig,
-            ...patch,
-            ...(obData || {}),
-            ad_rising: liveInfo.ad_rising,
-            mfi: liveInfo.mfi,
-            mfi_valid: liveInfo.mfi_valid,
-            bop: liveInfo.bop,
-            atr_pct: liveInfo.atr_pct || sig.atr_pct || 0,
-            ...(relatedNews ? { berita_terkait: relatedNews, berita_gambar: relatedNews.gambar } : {})
-          };
-          const readiness = evaluateMorningReadinessAndScore(merged, relatedNews);
-          const obTag = obData ? obData.ob_label : (merged.ob_label || (readiness.status_ready === "READY" ? "READY" : "WAIT"));
-          const mfiVal = Number(merged.mfi ?? 0);
-          const alasanBaru = `[${obTag} • Score ${readiness.score_sinyal}/100] AD Line ${merged.ad_rising ? "naik" : "datar"}, MFI14 ${merged.mfi ?? "-"} (${mfiVal > 50 ? ">50" : "≤50"}), RVOL ${merged.lonjakan_volume || 1}x, ATR14 Rp ${Number(merged.atr_value || 0).toLocaleString("id-ID")} (${merged.atr_pct}%, RR ${merged.risk_reward_ratio || "-"}x).`;
-          updatedCount++;
-          return { ...merged, ...readiness, alasan: alasanBaru };
-        });
+      if (bpjsList.length > 0 && !isMorningObWatcherWindowWIB()) {
+  const adminRawList =
+    adminBpjsObj?.tanggal_bursa && bpjsObj?.tanggal_bursa && adminBpjsObj.tanggal_bursa !== bpjsObj.tanggal_bursa
+      ? []
+      : (Array.isArray(adminBpjsObj?.daftar_sinyal) ? adminBpjsObj.daftar_sinyal : []);
+  const adminByTicker = new Map(
+    adminRawList.filter(x => x && x.ticker).map(x => [String(x.ticker).toUpperCase(), x])
+  );
 
-        await fbWrite("bpjs_signals", "PATCH", {
-          daftar_sinyal: refreshedSignals,
-          live_price_updated_at: new Date().toISOString()
-        });
+  const refreshedAdminSignals = await mapWithConcurrency(bpjsList, 2, async (sig) => {
+    if (!sig || !sig.ticker) return sig;
+    const tk = String(sig.ticker).toUpperCase();
+    const admPrev = adminByTicker.get(tk) || {};
+    const refFallback = pickValidPrice(sig.harga_close, sig.close, sig.entry);
+    const liveInfo = await fetchLiveStockData(tk, refFallback);
+    const patch = evaluateGapAndLiveStatus(sig, liveInfo, "morning");
+    const gapStatus = sig.ob_checked ? (sig.status_gap || patch.status_gap) : patch.status_gap;
+    const gapIsOk = gapStatus !== "LEWATI GAP" && gapStatus !== "GAP MELEBIHI AREA";
+    const obData = await fetchStockbitOrderbookFlow(tk, gapIsOk);
+    const relatedNews = sig.berita_terkait || findRelatedNewsForTicker(tk, newsPool);
 
-        if (bpjsObj.tanggal_bursa) {
-          const histNode = await fbGet(`bpjs_history/${bpjsObj.tanggal_bursa}`, 8000).catch(() => null);
-          const preservedScalp = Array.isArray(histNode?.daftar_sinyal)
-            ? histNode.daftar_sinyal.filter(x => x && x.tipe_sinyal === "SCALPING")
-            : [];
-          await fbWrite(`bpjs_history/${bpjsObj.tanggal_bursa}`, "PATCH", {
-            daftar_sinyal: [...refreshedSignals, ...preservedScalp],
-            updated_at: new Date().toISOString()
-          });
-        }
+    const lockedSinyal =
+      String(sig.sinyal || "").toUpperCase() === "RADAR PRE-OPEN" && !isPreOpeningWindowWIB()
+        ? "MORNING FLOW"
+        : (sig.sinyal || "MORNING FLOW");
+    const lockedPriority = Boolean(admPrev.is_priority ?? sig.is_priority ?? false);
+    const obTag = obData ? obData.ob_label : (sig.ob_label || "READY");
+    const isRejected =
+      ["FILTER OB DITAHAN", "BATAL ORDERBOOK", "GAP MELEBIHI AREA", "LEWATI GAP"].includes(String(lockedSinyal).toUpperCase()) ||
+      gapStatus === "LEWATI GAP" ||
+      gapStatus === "GAP MELEBIHI AREA" ||
+      obData?.ob_konfirmasi === "DITAHAN";
+    const mfiVal = Number(liveInfo.mfi ?? sig.mfi ?? 0);
+    const alasanPublik = `[${obTag}] AD Line ${liveInfo.ad_rising ? "naik" : "datar"}, MFI14 ${liveInfo.mfi ?? "-"} (${mfiVal > 50 ? ">50" : "≤50"}), RVOL ${sig.lonjakan_volume || 1}x, ATR14 Rp ${Number(patch.atr_value || sig.atr_value || 0).toLocaleString("id-ID")} (${liveInfo.atr_pct || sig.atr_pct || 0}%, RR ${sig.risk_reward_ratio || "-"}x).`;
+
+    updatedCount++;
+    return {
+      ...admPrev,
+      ...sig,
+      ...patch,
+      ...(obData || {}),
+      sinyal: lockedSinyal,
+      status_ready: isRejected ? "WAIT" : "READY",
+      is_priority: lockedPriority,
+      status_gap: gapStatus,
+      ad_rising: liveInfo.ad_rising,
+      mfi: liveInfo.mfi,
+      mfi_valid: liveInfo.mfi_valid,
+      bop: liveInfo.bop,
+      atr_pct: liveInfo.atr_pct || sig.atr_pct || 0,
+      ...(relatedNews ? { berita_terkait: relatedNews, berita_gambar: relatedNews.gambar } : {}),
+      alasan: alasanPublik
+    };
+  });
+
+  const nowIso = new Date().toISOString();
+  const refreshedPublicSignals = refreshedAdminSignals.map(stripPublicScores);
+
+  if (!isMorningObWatcherWindowWIB()) {
+    await Promise.all([
+      fbWrite(PUBLIC_BPJS_NODE, "PATCH", {
+        daftar_sinyal: refreshedPublicSignals,
+        live_price_updated_at: nowIso,
+        locked: true,
+        min_score_required: null,
+        priority_score_required: null,
+        filter_policy: null
+      }),
+      fbWrite(ADMIN_BPJS_NODE, "PATCH", {
+        ...(bpjsObj.tanggal_bursa ? { tanggal_bursa: bpjsObj.tanggal_bursa } : {}),
+        daftar_sinyal: refreshedAdminSignals,
+        live_price_updated_at: nowIso,
+        locked: true
+      })
+    ]);
+
+    if (bpjsObj.tanggal_bursa) {
+      const histNode = await fbGet(`bpjs_history/${bpjsObj.tanggal_bursa}`, 8000).catch(() => null);
+      const prevHistList = Array.isArray(histNode?.daftar_sinyal) ? histNode.daftar_sinyal : [];
+      const preservedScalp = prevHistList.filter(x => x && x.tipe_sinyal === "SCALPING");
+      const prevMorningMap = new Map(
+        prevHistList
+          .filter(x => x && x.tipe_sinyal !== "SCALPING" && x.ticker)
+          .map(x => [String(x.ticker).toUpperCase(), x])
+      );
+      const mergedMorningHistory = refreshedPublicSignals.map(item => {
+        const prev = prevMorningMap.get(String(item.ticker || "").toUpperCase());
+        return prev?.hasil
+          ? { ...item, hasil: prev.hasil, harga_exit: prev.harga_exit, tgl_exit: prev.tgl_exit }
+          : item;
+      });
+      await fbWrite(`bpjs_history/${bpjsObj.tanggal_bursa}`, "PATCH", {
+        daftar_sinyal: [...mergedMorningHistory, ...preservedScalp],
+        updated_at: nowIso
+      });
+    }
+  } else {
+    console.log("Window 08:53–09:02 WIB aktif tepat sebelum write: PATCH bpjs_signals dibatalkan.");
+  }
       }
 
       const invList = Array.isArray(invObj?.daftar_investment)
@@ -1977,11 +2092,18 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
     async function fetchOgImage(articleUrl) {
       if (!articleUrl || !articleUrl.startsWith("http") || articleUrl.includes("news.google.com")) return "";
       try {
+        const parsed = new URL(articleUrl);
+        if (!["http:", "https:"].includes(parsed.protocol)) return "";
+        const host = parsed.hostname.toLowerCase();
+        if (host === "localhost" || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host)) return "";
+
         const resp = await fetchWithTimeout(articleUrl, {
           headers: BROWSER_HEADERS,
           redirect: "follow"
         }, 6500);
         if (!resp.ok) return "";
+        const ct = String(resp.headers.get("content-type") || "").toLowerCase();
+        if (!ct.includes("text/html")) return "";
 
         const html = await resp.text();
         const headSlice = html.slice(0, 120000);
@@ -2270,7 +2392,9 @@ function evaluateMorningReadinessAndScore(cand, relatedNews = null) {
             model,
             temperature,
             max_completion_tokens: model.startsWith("qwen/") ? 2000 : 2500,
-            reasoning_effort: model.startsWith("qwen/") ? "none" : "low",
+            ...(model.startsWith("qwen/qwen3.8")
+              ? { reasoning_effort: "none" }
+              : (model.includes("gpt-oss") ? { reasoning_effort: "low" } : {})),
             messages: [
               { role: "system", content: systemPrompt },
               { role: "user", content: typeof userPayload === "string" ? userPayload : JSON.stringify(userPayload) }
@@ -2571,7 +2695,7 @@ Balas HANYA JSON murni:
           return;
         }
 
-        const bpjsNow = await fbGet("bpjs_signals/daftar_sinyal", 8000).catch(() => []);
+        const bpjsNow = await fbGet(`${PUBLIC_BPJS_NODE}/daftar_sinyal`, 8000).catch(() => []);
         const morningTickers = new Set(
           (Array.isArray(bpjsNow) ? bpjsNow : [])
             .map(s => String(s?.ticker || "").toUpperCase())
