@@ -29,6 +29,8 @@ on:
 env:
   MIN_SIGNAL_SCORE: '70'
   MIN_OB_SCORE: '60'
+  MORNING_MIN_SCORE: '95'       # BARU
+  MORNING_PRIORITY_SCORE: '98'  # BARU
   OB_API_URL: ${{ secrets.OB_API_URL }}
   OB_COOKIE: ${{ secrets.OB_COOKIE }}
 
@@ -57,6 +59,8 @@ jobs:
           IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
           MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
           MIN_OB_SCORE: ${{ env.MIN_OB_SCORE }}
+          MORNING_MIN_SCORE: ${{ env.MORNING_MIN_SCORE }}            # BARU
+          MORNING_PRIORITY_SCORE: ${{ env.MORNING_PRIORITY_SCORE }}  # BARU
           OB_API_URL: ${{ secrets.OB_API_URL }}
           OB_COOKIE: ${{ secrets.OB_COOKIE }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
@@ -86,6 +90,8 @@ jobs:
           IS_MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
           MIN_SIGNAL_SCORE: ${{ env.MIN_SIGNAL_SCORE }}
           MIN_OB_SCORE: ${{ env.MIN_OB_SCORE }}
+          MORNING_MIN_SCORE: ${{ env.MORNING_MIN_SCORE }}            # BARU
+          MORNING_PRIORITY_SCORE: ${{ env.MORNING_PRIORITY_SCORE }}  # BARU
           OB_API_URL: ${{ secrets.OB_API_URL }}
           OB_COOKIE: ${{ secrets.OB_COOKIE }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL || 'https://cypherflow-42230-default-rtdb.asia-southeast1.firebasedatabase.app' }}
