@@ -10,7 +10,172 @@
    ============================================================================ */
 
 (function () {
-  const BPJS_MIN_CONFIDENCE = Number(window.MIN_SIGNAL_SCORE || window.MIN_SCORE || 70);
+  const BPJS_MIN_CONFIDENCE = 95;
+const BPJS_PRIORITY_CONFIDENCE = 98;
+const MORNING_VAULT_STORAGE_KEY = "cypherflow_locked_morning_v95";
+const MORNING_SCORE_FIELDS = [
+  "score_sinyal",
+  "skor_multibagger",
+  "confidence",
+  "confidence_score",
+  "skor",
+  "score",
+  "probabilitas",
+  "winrate_est",
+  "skor_ob",
+  "skor_final",
+  "skor_orderbook",
+  "orderbook_score",
+  "ob_score"
+];
+
+function extractRawMorningScore(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const rawVal =
+    raw.score_sinyal ??
+    raw.skor_multibagger ??
+    raw.confidence ??
+    raw.confidence_score ??
+    raw.skor ??
+    raw.score ??
+    raw.probabilitas;
+  if (rawVal === undefined || rawVal === null || rawVal === "") return null;
+  const n = Number(rawVal);
+  if (!Number.isFinite(n)) return null;
+  // Tidak dibulatkan supaya 94.6 tidak lolos >= 95 dan 97.6 tidak naik >= 98
+  return n > 0 && n <= 1 ? n * 100 : n;
+}
+
+function stripMorningScoreFields(obj) {
+  const clean = Object.assign({}, obj);
+  MORNING_SCORE_FIELDS.forEach((k) => {
+    delete clean[k];
+  });
+  return clean;
+}
+
+function loadMorningVault() {
+  try {
+    const raw = localStorage.getItem(MORNING_VAULT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && parsed.items ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveMorningVault(vault) {
+  try {
+    localStorage.setItem(MORNING_VAULT_STORAGE_KEY, JSON.stringify(vault));
+  } catch (_) {}
+}
+
+function getMorningLockKey(appObj) {
+  const rawEod = String((appObj && (appObj.tanggal_bursa || appObj.eod_date)) || "").trim().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawEod)) return rawEod;
+  const rawUpd = String((appObj && appObj.updated_at) || "").trim();
+  if (rawUpd) {
+    const d = new Date(rawUpd);
+    if (!isNaN(d.getTime())) {
+      return new Date(d.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    }
+  }
+  return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function sinkronisasiMorningTerkunci(appObj) {
+  const rawList = toArraySafe(appObj && appObj.daftar_sinyal).filter(Boolean);
+  const lockKey = getMorningLockKey(appObj);
+  let vault = loadMorningVault();
+
+  if (!vault || !vault.items) {
+    vault = { lockKey, isLockedForDay: false, items: {} };
+  }
+
+  const hasNewDayMeta = Boolean(
+    (appObj && appObj.locked === true) ||
+    toArraySafe(appObj && (appObj.kandidat_20 || appObj.funnel_tahap1)).length > 0
+  );
+
+  // Reset HANYA jika tanggal bursa baru benar-benar masuk (mencegah wipe kosong mendadak)
+  if (vault.lockKey !== lockKey && (rawList.length > 0 || hasNewDayMeta)) {
+    vault = { lockKey, isLockedForDay: false, items: {} };
+  }
+
+  if (!vault.isLockedForDay) {
+    rawList.forEach((rawItem) => {
+      const ev = evaluasiKelayakanBPJS(rawItem);
+      if (!ev.layak) return;
+      const cleanItem = stripMorningScoreFields(normalizeMorningItem(rawItem));
+      if (!cleanItem.ticker) return;
+      cleanItem.is_priority = Boolean(ev.isPriority);
+      vault.items[cleanItem.ticker] = cleanItem;
+    });
+    if (rawList.length > 0 || (appObj && appObj.locked === true)) {
+      vault.isLockedForDay = true;
+    }
+  } else {
+    // Sudah terkunci: JANGAN tambah/hapus emiten & JANGAN ubah Pantau/Res/Risiko/Prioritas
+    rawList.forEach((rawItem) => {
+      const fresh = stripMorningScoreFields(normalizeMorningItem(rawItem));
+      if (!fresh.ticker || !vault.items[fresh.ticker]) return;
+      const prev = vault.items[fresh.ticker];
+      const prevSt = String(prev.status_live_tpsl || "READY").toUpperCase();
+      const isAlreadyHit = [
+        "HIT TP",
+        "CAPAI TARGET",
+        "UJI RESISTANCE",
+        "HIT SL",
+        "BATAS RISIKO"
+      ].includes(prevSt);
+
+      const merged = Object.assign({}, prev, {
+        harga_live: firstPositiveNum(fresh.harga_live, prev.harga_live),
+        harga_open: firstPositiveNum(fresh.harga_open, prev.harga_open),
+        persen_live: fresh.harga_live > 0 ? fresh.persen_live : prev.persen_live,
+        persen_naik: fresh.harga_live > 0 ? fresh.persen_naik : prev.persen_naik,
+        selisih_gap_persen: fresh.selisih_gap_persen ?? prev.selisih_gap_persen,
+        status_gap: fresh.status_gap || prev.status_gap,
+        status_live_tpsl: isAlreadyHit ? prev.status_live_tpsl : (fresh.status_live_tpsl || prev.status_live_tpsl),
+        sinyal: fresh.sinyal || prev.sinyal,
+        has_live_ob: fresh.has_live_ob || prev.has_live_ob,
+        ob_ratio: fresh.ob_ratio || prev.ob_ratio,
+        ob_bid_lot: fresh.ob_bid_lot || prev.ob_bid_lot,
+        ob_offer_lot: fresh.ob_offer_lot || prev.ob_offer_lot,
+        ob_haka_pct: fresh.ob_haka_pct || prev.ob_haka_pct,
+        ob_label: fresh.ob_label || prev.ob_label,
+        ob_note: fresh.ob_note || prev.ob_note,
+        ob_updated_at: fresh.ob_updated_at || prev.ob_updated_at,
+        updated_at: fresh.updated_at || prev.updated_at,
+        history_prices:
+          fresh.history_prices && fresh.history_prices.length > 0
+            ? fresh.history_prices
+            : prev.history_prices
+      });
+      vault.items[fresh.ticker] = merged;
+
+      if (window.chartPayloads) {
+        const payload = {
+          ticker: merged.ticker,
+          mode: "BPJS",
+          livePrice: merged.harga_live,
+          entryPrice: merged.max_beli_pagi,
+          tpPrice: merged.target_tp,
+          slPrice: merged.cut_loss,
+          changePct: merged.persen_live,
+          historyPrices: merged.history_prices || []
+        };
+        window.chartPayloads[`BPJS_${merged.ticker}`] = payload;
+        window.chartPayloads[`MORNING_${merged.ticker}`] = payload;
+      }
+    });
+  }
+
+  saveMorningVault(vault);
+  return Object.values(vault.items).filter((it) => it && it.ticker);
+}
+
   window.__cfExpandedCards = window.__cfExpandedCards || new Set();
   window.__cfRenderedFlags = window.__cfRenderedFlags || { bpjs: false, scalp: false, inv: false };
 
@@ -267,20 +432,12 @@
       ? Number(raw.persen_naik)
       : (closePrev > 0 && livePx > 0 ? Number((((livePx - closePrev) / closePrev) * 100).toFixed(2)) : 0);
 
-    // Normalisasi skor dari semua kemungkinan field engine cf/ (score_sinyal / confidence / skor / score)
-    const rawScore = Number(
-      raw.score_sinyal ??
-      raw.skor_multibagger ??
-      raw.confidence ??
-      raw.confidence_score ??
-      raw.skor ??
-      raw.score ??
-      raw.probabilitas ??
-      0
-    );
-    const normalizedScore =
-      rawScore > 0 && rawScore <= 1 ? Math.round(rawScore * 100) : Math.round(rawScore);
-
+    const rawScoreNum = extractRawMorningScore(raw);
+const isPriorityFlag =
+  raw.is_priority === true ||
+  String(raw.tier || "").toUpperCase() === "PRIORITY" ||
+  (rawScoreNum !== null && rawScoreNum >= BPJS_PRIORITY_CONFIDENCE);
+     
     // Normalisasi dominasi HAKA
     const rawDom = Number(
       raw.dominasi_top3 ??
@@ -381,8 +538,7 @@
       ticker,
       sinyal: rawSinyal || "VALID BPJS",
       status_ready: rawReady || "READY",
-      score_sinyal: normalizedScore,
-      confidence: normalizedScore > 0 ? normalizedScore : 85,
+      is_priority: isPriorityFlag,
       dominasi_top3: normalizedDom,
       harga_close: closePrev > 0 ? closePrev : livePx,
       harga_live: livePx,
@@ -403,8 +559,6 @@
       atr_value: Number(raw.atr_value ?? 0),
       rvol: Number(raw.lonjakan_volume ?? raw.rvol ?? 1),
       has_live_ob: hasLiveOb,
-      skor_ob: skorObVal,
-      skor_final: firstPositiveNum(raw.skor_final, skorObVal, normalizedScore),
       ob_ratio: obRatioVal,
       ob_bid_lot: obBidLotVal,
       ob_offer_lot: obOfferLotVal,
@@ -422,8 +576,7 @@
         {
           ticker,
           mode: "BPJS",
-          score_sinyal: normalized.score_sinyal,
-          confidence: normalized.confidence,
+          is_priority: Boolean(normalized.is_priority),
           status_ready: normalized.status_ready,
           entry: normalized.max_beli_pagi,
           target_tp: normalized.target_tp,
@@ -454,43 +607,39 @@
   }
 
   function evaluasiKelayakanBPJS(rawItem) {
-    const item = normalizeMorningItem(rawItem);
-    const wrStat = getWinrateEmitenSafe(item.ticker);
-    if (!item || !item.ticker) {
-      return { skor: 0, layak: false, wrStat };
-    }
-
-    const sigUpper = String(item.sinyal || "").toUpperCase();
-    const isAvoid =
-      sigUpper === "AVOID" ||
-      sigUpper === "BATAL ORDERBOOK" ||
-      sigUpper === "FILTER OB DITAHAN";
-
-    const storedScore = Number(item.score_sinyal || 0);
-    let skor = storedScore;
-    if (skor <= 0) {
-      const ptsWinrate = wrStat.hasHistory ? (wrStat.winrate / 100) * 35 : 26;
-      const dom = Number(item.dominasi_top3 || 0);
-      const ptsBandar =
-        dom <= 0
-          ? 28
-          : dom >= 45
-          ? Math.min(35, 25 + ((dom - 45) / 25) * 10)
-          : Math.max(15, (dom / 45) * 24);
-      const selisih = Number(item.selisih_modal_persen ?? 0);
-      const ptsModal = selisih <= 0 ? 20 : selisih <= 3 ? 20 - (selisih / 3) * 5 : Math.max(8, 14 - (selisih - 3) * 2);
-      const valM = Number(item.nilai_transaksi_miliar || 10);
-      const ptsLikuiditas = valM >= 5 ? Math.min(10, 8 + ((valM - 5) / 20) * 2) : 7;
-      skor = Math.min(99, Math.round(ptsWinrate + ptsBandar + ptsModal + ptsLikuiditas));
-    }
-
-    const statusReady = String(item.status_ready || "READY").toUpperCase();
-    const blockedReadyStates = ["AVOID", "BATAL", "REJECT", "REJECTED", "INVALID"];
-    const isBlockedStatus = blockedReadyStates.includes(statusReady);
-    const layak = !isAvoid && !isBlockedStatus && skor >= BPJS_MIN_CONFIDENCE;
-
-    return { skor, layak, wrStat };
+  const wrStat = getWinrateEmitenSafe(rawItem && rawItem.ticker);
+  if (!rawItem || !rawItem.ticker) {
+    return { isPriority: false, layak: false, wrStat };
   }
+
+  // Baca skor dari rawItem SEBELUM dibersihkan
+  const rawScore = extractRawMorningScore(rawItem);
+  const item = normalizeMorningItem(rawItem);
+
+  const sigUpper = String(item.sinyal || "").toUpperCase();
+  const isAvoid =
+    sigUpper === "AVOID" ||
+    sigUpper === "BATAL ORDERBOOK" ||
+    sigUpper === "FILTER OB DITAHAN";
+
+  const statusReady = String(item.status_ready || "READY").toUpperCase();
+  const blockedReadyStates = ["AVOID", "BATAL", "REJECT", "REJECTED", "INVALID"];
+  const isBlockedStatus = blockedReadyStates.includes(statusReady);
+
+  // Jika node publik sudah menghapus skor, pakai flag is_priority / status READY dari backend
+  const lolosSkor =
+    rawScore !== null
+      ? rawScore >= BPJS_MIN_CONFIDENCE
+      : (rawItem.is_priority === true || rawItem.is_priority === false || statusReady === "READY");
+
+  const isPriority =
+    rawItem.is_priority === true ||
+    String(rawItem.tier || "").toUpperCase() === "PRIORITY" ||
+    (rawScore !== null && rawScore >= BPJS_PRIORITY_CONFIDENCE);
+
+  const layak = !isAvoid && !isBlockedStatus && lolosSkor;
+  return { isPriority, layak, wrStat };
+}
 
   function renderBpjsSparkline(opts) {
     if (typeof window.buatWatchlistSparklineSVG === "function") {
@@ -512,10 +661,7 @@
     const shockState = getBpjsShockState();
     const isHalted = Boolean(shockState.blocked);
 
-    const rawList = toArraySafe(appObj && appObj.daftar_sinyal).filter(Boolean);
-    const readyList = isHalted
-      ? []
-      : rawList.map(normalizeMorningItem).filter((s) => evaluasiKelayakanBPJS(s).layak);
+    const readyList = isHalted ? [] : sinkronisasiMorningTerkunci(appObj);
 
     const avgDom = readyList.length > 0
       ? (readyList.reduce((acc, s) => acc + (Number(s.dominasi_top3) || 0), 0) / readyList.length).toFixed(1)
@@ -555,9 +701,9 @@
 
     const appObj = typeof appState !== "undefined" ? appState : window.appState;
     const cleanTk = String(ticker || "").trim().toUpperCase();
-    const rawItem = toArraySafe(appObj && appObj.daftar_sinyal).find(
-      (s) => String((s && s.ticker) || "").toUpperCase() === cleanTk
-    );
+    const rawItem = sinkronisasiMorningTerkunci(appObj).find(
+  (s) => String((s && s.ticker) || "").toUpperCase() === cleanTk
+);
     if (!rawItem) return;
 
     const item = normalizeMorningItem(rawItem);
@@ -565,7 +711,6 @@
     const jamCall = fmtWaktuWibSafe(
       item.updated_at || (appObj ? appObj.updated_at : "-")
     );
-    const ev = evaluasiKelayakanBPJS(item);
     const displaySinyal = mapLabelSinyalMorningFlow(item.sinyal);
     const displayStatusLive = mapLabelStatusLiveMorningFlow(item.status_live_tpsl);
     const tpPct = item.max_beli_pagi > 0
@@ -608,9 +753,7 @@
     }
 
     const appObj = typeof appState !== "undefined" ? appState : window.appState;
-    const validList = toArraySafe(appObj && appObj.daftar_sinyal)
-      .map(normalizeMorningItem)
-      .filter((s) => evaluasiKelayakanBPJS(s).layak);
+    const validList = sinkronisasiMorningTerkunci(appObj);
 
     if (validList.length === 0) {
       notifySafe("Belum ada sinyal Morning Flow READY untuk disalin.", "err");
@@ -697,9 +840,6 @@
     const jamUpdateWIB = fmtWaktuWibSafe(
       item.updated_at || (appObj ? appObj.updated_at : "-")
     );
-    const wrText = ev.wrStat.hasHistory
-      ? `Hit Rate ${ev.wrStat.winrate}% (${ev.wrStat.tp}/${ev.wrStat.total})`
-      : `Confidence ${ev.skor}/100`;
 
     const sparklineHtml = renderBpjsSparkline({
       ticker: item.ticker,
@@ -785,6 +925,7 @@
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-sm sm:text-base font-extrabold font-mono text-white tracking-tight">${escHtml(item.ticker)}</span>
                 <span class="${pillClass}">${pillLabel}</span>
+${item.is_priority ? `<span class="px-2 py-0.5 rounded-full bg-[#D4AF6A]/15 border border-[#D4AF6A]/45 text-[#D4AF6A] text-[10px] font-mono font-bold whitespace-nowrap">★ PRIORITAS</span>` : ""}
               </div>
               <p class="text-[11px] text-slate-400 truncate mt-0.5">${escHtml(namaEmiten)}</p>
             </div>
@@ -834,7 +975,7 @@
               <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-200">MFI14: ${item.mfi > 0 ? item.mfi : "-"}</span>
               <span class="px-2 py-0.5 rounded-full bg-[#222732] border border-[#2A303C] text-slate-300">RVOL: ${item.rvol}x${item.atr_pct > 0 ? ` • ATR ${item.atr_pct}%` : ""}</span>
             </div>
-            <span class="text-[10px] text-slate-400">Terdeteksi: ${escHtml(tanggalCall)} • ${escHtml(jamUpdateWIB)}</span>
+            <span class="text-[10px] text-slate-400">Terdeteksi: ${escHtml(tanggalCall)}${jamUpdateWIB && jamUpdateWIB !== "-" ? ` • ${escHtml(jamUpdateWIB)}` : ""}</span>
           </div>
 
           ${isLocked ? `
@@ -927,13 +1068,9 @@
     }
 
     const candidates = listByPrice
-      .map((item) => ({
-        item: normalizeMorningItem(item),
-        eval: evaluasiKelayakanBPJS(item)
-      }))
-      .filter((x) => x.eval.layak)
-      .sort((a, b) => b.eval.skor - a.eval.skor || (b.item.dominasi_top3 || 0) - (a.item.dominasi_top3 || 0))
-      .slice(0, 2);
+  .filter((item) => item && item.is_priority === true)
+  .sort((a, b) => (Number(b.dominasi_top3) || 0) - (Number(a.dominasi_top3) || 0))
+  .slice(0, 2);
 
     if (candidates.length === 0) {
       box.innerHTML = "";
@@ -947,12 +1084,12 @@
         <div>
           <h2 class="text-base sm:text-lg font-extrabold text-white tracking-tight">Prioritas Radar Morning Flow</h2>
         </div>
-        <span class="px-2.5 py-1 rounded-full bg-[#D4AF6A]/15 border border-[#D4AF6A]/35 text-[10px] font-mono font-bold text-[#D4AF6A]">
+        <span class="px-2.5 py-1 rounded-full bg-[#D4AF6A]/15 border border-[#D4AF6A]/35 text-[10px] font-mono font-bold text-[#D4AF6A] whitespace-nowrap shrink-0">
           ${candidates.length} EMITEN
         </span>
       </div>
       <div class="watchlist-container border border-[#D4AF6A]/40 rounded-2xl overflow-hidden${animClass}">
-        ${candidates.map(({ item }, idx) => buatBarisWatchlistBPJS(item, idx, true)).join("")}
+        ${candidates.map((item, idx) => buatBarisWatchlistBPJS(item, idx, true)).join("")}
       </div>`;
   }
 
@@ -987,16 +1124,14 @@
     const maxPx = typeof maxHargaFilter !== "undefined" ? Number(maxHargaFilter || 0) : 0;
     const minValM = Number(document.getElementById("filter-bpjs-min-val")?.value || 0);
 
-    const listByPrice = toArraySafe(appObj && appObj.daftar_sinyal)
-      .map(normalizeMorningItem)
-      .filter((item) => {
-        if (!item) return false;
-        const harga = Number(item.harga_live || item.harga_close || 0);
-        const valM = Number(item.nilai_transaksi_miliar || 0);
-        if (maxPx > 0 && harga > maxPx) return false;
-        if (minValM > 0 && valM < minValM) return false;
-        return evaluasiKelayakanBPJS(item).layak;
-      });
+    const listByPrice = sinkronisasiMorningTerkunci(appObj).filter((item) => {
+  if (!item) return false;
+  const harga = Number(item.harga_live || item.harga_close || 0);
+  const valM = Number(item.nilai_transaksi_miliar || 0);
+  if (maxPx > 0 && harga > maxPx) return false;
+  if (minValM > 0 && valM < minValM) return false;
+  return true;
+});
 
     renderRekomendasiBPJS(listByPrice, animClass);
 
